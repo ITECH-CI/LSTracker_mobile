@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:lstracker/features/about/about_screen.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -285,6 +286,21 @@ class _LoginScreenState extends State<LoginScreen> {
                                       'Politique de confidentialité',
                                       style: linkStyle,
                                     ),
+                                  ),
+                                ),
+                                Text(
+                                  '|',
+                                  style: TextStyle(color: theme.disabledColor),
+                                ),
+                                InkWell(
+                                  onTap: () => AboutScreen.open(context),
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4.0,
+                                      vertical: 2.0,
+                                    ),
+                                    child: Text('À propos', style: linkStyle),
                                   ),
                                 ),
                               ],

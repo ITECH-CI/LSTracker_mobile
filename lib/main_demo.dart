@@ -97,6 +97,7 @@ Future<void> main() async {
   await ConnectivityService.instance.start();
 
   // Basculer l’API sur l’environnement DEMO
+  AppConfig.environment = 'demo';
   AppConfig.overrideBase('https://lstracker-demo.itech-civ.org');
 
   final authStore = AuthStore();

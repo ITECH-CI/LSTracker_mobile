@@ -7,6 +7,10 @@ class AppConfig {
     defaultValue: 'http://10.0.2.2:9200',
   );
 
+  /// Environnement de l'application : dev, demo ou prod (selon le flavor,
+  /// fixé par le point d'entrée main_*.dart).
+  static String environment = 'dev';
+
   static const loginPath = '/api_v2/auth/login';
   static const refreshPath = '/api_v2/auth/refresh';
   static const metaFullPath = '/api_v2/meta/full';

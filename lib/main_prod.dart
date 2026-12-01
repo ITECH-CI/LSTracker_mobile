@@ -97,6 +97,7 @@ Future<void> main() async {
   await ConnectivityService.instance.start();
 
   // Basculer l’API sur l’environnement PROD
+  AppConfig.environment = 'prod';
   AppConfig.overrideBase('https://lstracker.org');
 
   final authStore = AuthStore();
