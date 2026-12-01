@@ -1,5 +1,10 @@
 // lib/features/samples/sample_analysis_fail_screen.dart
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/models/sample.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
+import 'package:lstracker/utils/entry_window.dart';
+import 'package:lstracker/utils/auth_utils.dart';
+import 'package:lstracker/widgets/reserved_action.dart';
 
 import '../../data/db/sample_dao.dart';
 
@@ -17,6 +22,9 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
   bool _bootstrapped = false;
   bool _saving = false;
   late final List<int> _ids;
+
+  // Rappel en lecture seule des échantillons sélectionnés.
+  List<Sample> _recap = const [];
 
   final _dateCtl = TextEditingController();
   final _timeCtl = TextEditingController();
@@ -42,12 +50,14 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
   }
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
+    // Fenêtre de saisie : les jours hors plage sont grisés.
     final d = await showDatePicker(
       context: context,
-      firstDate: DateTime(2020),
-      lastDate: now, // pas de date future
-      initialDate: (_date == null || _date!.isAfter(now)) ? now : _date!,
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
+      initialDate: EntryWindow.clampInitial(_date),
     );
     if (d != null) {
       setState(() {
@@ -86,7 +96,13 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
     _ids =
         (args?['ids'] as List?)?.map((e) => (e as num).toInt()).toList() ??
         const [];
-    if (_ids.isEmpty) Navigator.pop(context);
+    if (_ids.isEmpty) {
+      Navigator.pop(context);
+      return;
+    }
+    SampleRecapPanel.load(_ids).then((r) {
+      if (mounted) setState(() => _recap = r);
+    });
   }
 
   Future<void> _save() async {
@@ -130,6 +146,12 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!AuthUtils.canDoLabTasks(AuthUtils.roleOrNull() ?? 'ADMIN')) {
+      return const ReservedActionScreen(
+        title: 'Notifier analyse échouée',
+        message: ReservedActionScreen.labOnly,
+      );
+    }
     final n = _bootstrapped ? _ids.length : 0;
     return Scaffold(
       appBar: AppBar(title: const Text('Notifier analyse échouée')),
@@ -144,8 +166,15 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          SampleRecapPanel(
+            samples: _recap,
+            fields: (s) => [
+              RecapField.prelevement(s),
+              RecapField.acceptation(s),
+            ],
+          ),
           Text(
-            'Fin analyse (optionnel)',
+            'Date / Heure de réalisation (optionnel)',
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 6),

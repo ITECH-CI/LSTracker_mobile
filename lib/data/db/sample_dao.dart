@@ -1,3 +1,4 @@
+import 'package:lstracker/data/models/sync_refusal.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../utils/custom_date_utils.dart';
@@ -11,7 +12,7 @@ const _stepLabels = <String, String>{
   'pickup_date': "à l'enlèvement",
   'delivered_date': 'au dépôt au labo',
   'accepted_date': "à l'acceptation",
-  'analysis_completed_date': "à la fin d'analyse",
+  'analysis_completed_date': "à la réalisation de l'analyse",
   'analysis_released_date': 'à la validation biologique',
   'result_collection_date': 'à la récupération des résultats',
 };
@@ -383,22 +384,42 @@ class SampleDao {
   }
 }
 
+/// Clé de regroupement par type : un type vide compte dans « Autre ».
+/// Utilisée à la fois pour compter et pour lister, afin que la somme des
+/// lignes d'un écran égale toujours la carte qui y mène.
+const sampleTypeKeySql = "COALESCE(NULLIF(TRIM(sample_type), ''), 'Autre')";
+
+/// Clé de regroupement par site : l'identifiant du site, sinon son nom,
+/// sinon chaîne vide (« Site non renseigné »).
+const sampleSiteKeySql = '''
+CASE
+  WHEN sample.from_site_id IS NOT NULL THEN 'id:' || sample.from_site_id
+  WHEN TRIM(COALESCE(sample.from_site_name, '')) <> ''
+    THEN 'name:' || TRIM(sample.from_site_name)
+  ELSE ''
+END''';
+
 extension SampleDaoLists on SampleDao {
   /// Compte par type d’échantillon pour un statut donné
   /// Renvoie: [{ 'sample_type': 'CV', 'total': 12 }, ...] trié par type
   Future<List<Map<String, Object?>>> countsByType({
-    required String status,
+    String? status,
+    List<String>? statuses,
   }) async {
     final db = await AppDatabase.instance.database;
+    final list = (statuses != null && statuses.isNotEmpty)
+        ? statuses
+        : [status!];
+    final ph = List.filled(list.length, '?').join(', ');
     return db.rawQuery(
       '''
-      SELECT COALESCE(sample_type, 'Autre') AS sample_type, COUNT(*) AS total
+      SELECT $sampleTypeKeySql AS sample_type, COUNT(*) AS total
       FROM sample
-      WHERE sample_status = ?
-      GROUP BY sample_type
+      WHERE sample_status IN ($ph)
+      GROUP BY $sampleTypeKeySql
       ORDER BY sample_type ASC
     ''',
-      [status],
+      list,
     );
   }
 
@@ -432,7 +453,7 @@ extension SampleDaoLists on SampleDao {
     if (where.isNotEmpty) {
       where.write(' AND ');
     }
-    where.write('COALESCE(sample_type, \'Autre\') = ?');
+    where.write('$sampleTypeKeySql = ?');
     args.add(type);
 
     // Ajouter la condition de recherche si une requête est fournie
@@ -713,30 +734,31 @@ WHERE id IN ($placeholders)
 
 extension SampleDaoResultReady on SampleDao {
   /// Comptes par labo des échantillons dont le résultat est prêt.
-  /// Renvoie: [{ 'lab_id': 12, 'total': 34 }, ...]
+  /// Renvoie: [{ 'lab_id': 12, 'total': 34 }, ...] ; la ligne `lab_id`
+  /// nulle (labo non renseigné) vient en dernier.
   Future<List<Map<String, Object?>>> countsReadyByLab() async {
     final db = await AppDatabase.instance.database;
     return db.rawQuery('''
       SELECT destination_lab_id AS lab_id, COUNT(*) AS total
       FROM sample
       WHERE sample_status = 'ANALYSIS_DONE'
-        AND destination_lab_id IS NOT NULL
       GROUP BY destination_lab_id
-      ORDER BY total DESC
+      ORDER BY (destination_lab_id IS NULL), total DESC
     ''');
   }
 
   /// Comptes par type pour un labo donné (résultats prêts).
   /// Renvoie: [{ 'sample_type': 'CV', 'total': 10 }, ...]
-  Future<List<Map<String, Object?>>> countsReadyByTypeForLab(int labId) async {
+  /// [labId] nul : échantillons sans labo de destination.
+  Future<List<Map<String, Object?>>> countsReadyByTypeForLab(int? labId) async {
     final db = await AppDatabase.instance.database;
     return db.rawQuery(
       '''
-      SELECT COALESCE(sample_type, 'Autre') AS sample_type, COUNT(*) AS total
+      SELECT $sampleTypeKeySql AS sample_type, COUNT(*) AS total
       FROM sample
       WHERE sample_status = 'ANALYSIS_DONE'
-        AND destination_lab_id = ?
-      GROUP BY COALESCE(sample_type, 'Autre')
+        AND destination_lab_id IS ?
+      GROUP BY $sampleTypeKeySql
       ORDER BY sample_type ASC
     ''',
       [labId],
@@ -745,7 +767,7 @@ extension SampleDaoResultReady on SampleDao {
 
   /// Liste des échantillons RESULT_READY pour un labo + type, recherche optionnelle.
   Future<List<Sample>> listReadyByLabAndType({
-    required int labId,
+    required int? labId,
     required String type, // utiliser 'Autre' pour NULL/vides
     String? query,
     int limit = 200,
@@ -757,14 +779,9 @@ extension SampleDaoResultReady on SampleDao {
     final sb = StringBuffer()
       ..writeln('SELECT * FROM sample')
       ..writeln('WHERE sample_status = \'ANALYSIS_DONE\'')
-      ..writeln('  AND destination_lab_id = ?');
-
-    if (type == 'Autre') {
-      sb.writeln('  AND (sample_type IS NULL OR TRIM(sample_type) = \'\')');
-    } else {
-      sb.writeln('  AND COALESCE(sample_type, \'Autre\') = ?');
-      args.add(type);
-    }
+      ..writeln('  AND destination_lab_id IS ?')
+      ..writeln('  AND $sampleTypeKeySql = ?');
+    args.add(type);
 
     if (query != null && query.trim().isNotEmpty) {
       final q = '%${query.trim()}%';
@@ -914,37 +931,86 @@ extension SampleDaoUtils on SampleDao {
   }
 }
 
+// ===== Kilométrage de référence du convoyeur =====
+extension SampleDaoMileage on SampleDao {
+  /// Dernier relevé kilométrique connu du convoyeur [userId] sur le
+  /// téléphone : le plus récent, par sa date d'étape, parmi la collecte et le
+  /// dépôt au labo de ses échantillons, et la récupération et le dépôt des
+  /// résultats qu'il a faits (ou non attribués, sur ses échantillons).
+  /// Null si aucun relevé daté ne lui est attribuable.
+  Future<int?> lastKnownMileage(int userId) async {
+    if (userId <= 0) return null;
+    final db = await AppDatabase.instance.database;
+    const mine = 'sample_conveyor = ?';
+    const myResults =
+        '(result_collector = ? OR (result_collector IS NULL AND sample_conveyor = ?))';
+    final rows = await db.rawQuery(
+      '''
+      SELECT km, at FROM (
+        SELECT start_mileage AS km, pickup_date AS at FROM sample
+          WHERE $mine AND start_mileage IS NOT NULL AND pickup_date IS NOT NULL
+        UNION ALL
+        SELECT end_mileage, delivered_date FROM sample
+          WHERE $mine AND end_mileage IS NOT NULL AND delivered_date IS NOT NULL
+        UNION ALL
+        SELECT result_start_mileage, result_collection_date FROM sample
+          WHERE $myResults AND result_start_mileage IS NOT NULL
+            AND result_collection_date IS NOT NULL
+        UNION ALL
+        SELECT result_end_mileage, result_delivered_date FROM sample
+          WHERE $myResults AND result_end_mileage IS NOT NULL
+            AND result_delivered_date IS NOT NULL
+      )
+      WHERE TRIM(at) <> ''
+      ORDER BY SUBSTR(REPLACE(at, 'T', ' '), 1, 16) DESC, km DESC
+      LIMIT 1
+    ''',
+      [userId, userId, userId, userId, userId, userId],
+    );
+    if (rows.isEmpty) return null;
+    return (rows.first['km'] as num?)?.toInt();
+  }
+}
+
 // ===== Résultats récupérés (avant dépot sur site) =====
 extension SampleDaoResultCollectedBySite on SampleDao {
-  /// Comptes par site (from_site_id) pour les échantillons RESULT_COLLECTED
-  /// Renvoie: [{ site_id, total }]
+  /// Comptes par site pour les échantillons RESULT_COLLECTED, tous comptés.
+  /// Renvoie: [{ site_key, site_id, site_name, site_code, total }].
+  /// Le nom vient de l'échantillon, sinon du référentiel local des sites.
+  /// La ligne `site_key` vide (site non renseigné) vient en dernier.
   Future<List<Map<String, Object?>>> countsCollectedBySite() async {
     final db = await AppDatabase.instance.database;
     return db.rawQuery('''
-      SELECT COALESCE(from_site_name, 'Site Inconnu') AS site_name, COUNT(*) AS total
+      SELECT $sampleSiteKeySql AS site_key,
+             MAX(sample.from_site_id) AS site_id,
+             COALESCE(MAX(NULLIF(TRIM(sample.from_site_name), '')),
+                      MAX(site.name)) AS site_name,
+             COALESCE(MAX(NULLIF(TRIM(sample.from_site_code), '')),
+                      MAX(site.dhis_code)) AS site_code,
+             COUNT(*) AS total
       FROM sample
-      WHERE sample_status = 'RESULT_COLLECTED'
-      AND from_site_name IS NOT NULL
-      GROUP BY from_site_name
-      ORDER BY total DESC
+      LEFT JOIN site ON site.id = sample.from_site_id
+      WHERE sample.sample_status = 'RESULT_COLLECTED'
+      GROUP BY $sampleSiteKeySql
+      ORDER BY (site_key = ''), total DESC
     ''');
   }
 
   /// Liste des échantillons RESULT_COLLECTED pour un site donné (+ recherche optionnelle)
+  /// [siteKey] : la clé renvoyée par [countsCollectedBySite].
   Future<List<Sample>> listCollectedBySite({
-    int? siteId,
-    String? siteName,
+    required String siteKey,
     String? query,
     int limit = 500,
     int offset = 0,
   }) async {
     final db = await AppDatabase.instance.database;
-    final args = <Object?>[siteId, siteName];
+    final args = <Object?>[siteKey];
 
     final sb = StringBuffer()
       ..writeln('SELECT * FROM sample')
       ..writeln('WHERE sample_status = \'RESULT_COLLECTED\'')
-      ..writeln('  AND (from_site_id = ? OR from_site_name = ?)');
+      ..writeln('  AND $sampleSiteKeySql = ?');
 
     if (query != null && query.trim().isNotEmpty) {
       final q = '%${query.trim()}%';
@@ -1007,10 +1073,76 @@ extension SyncHelpers on SampleDao {
   Future<Database> get _db async => AppDatabase.instance.database;
 
   /// Retourne tous les éléments non synchronisés (dirty = 1)
+  /// Échantillons à envoyer : modifiés localement, sauf ceux refusés par le
+  /// serveur et pas modifiés depuis (renvoyés après correction ou sur
+  /// demande, cf. [resendRefused]).
   Future<List<Sample>> listDirty() async {
     final db = await _db;
-    final rows = await db.query('sample', where: 'dirty = 1');
+    final rows = await db.query('sample', where: 'dirty = 1 AND $_notRefusedSql');
     return rows.map((m) => Sample.fromMap(m)).toList();
+  }
+
+  static const _notRefusedSql =
+      "(sync_refused_at IS NULL OR sync_refused_at <> COALESCE(lastupdated_at, ''))";
+
+  /// Refus du serveur au push : [refusals] associe un uuid à son code et à
+  /// son message. L'échantillon reste en attente (dirty) mais n'est plus
+  /// renvoyé tel quel.
+  Future<void> markRefused(Map<String, SyncRefusal> refusals) async {
+    if (refusals.isEmpty) return;
+    final db = await _db;
+    final now = DateTime.now().toIso8601String();
+    final batch = db.batch();
+    refusals.forEach((uuid, r) {
+      batch.rawUpdate(
+        '''
+        UPDATE sample
+        SET sync_refusal_code = ?,
+            sync_refusal_message = ?,
+            sync_refused_at = COALESCE(lastupdated_at, ''),
+            last_sync_attempt = ?,
+            last_sync_error = ?
+        WHERE uuid = ?
+      ''',
+        [r.code, r.message, now, r.message, uuid],
+      );
+    });
+    await batch.commit(noResult: true);
+  }
+
+  /// Échantillons refusés par le serveur, les plus récents d'abord.
+  Future<List<Sample>> listRefused() async {
+    final db = await _db;
+    final rows = await db.query(
+      'sample',
+      where: "dirty = 1 AND COALESCE(sync_refusal_code, '') <> ''",
+      orderBy: 'last_sync_attempt DESC',
+    );
+    return rows.map((m) => Sample.fromMap(m)).toList();
+  }
+
+  Future<int> countRefused() async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+      "SELECT COUNT(*) AS c FROM sample "
+      "WHERE dirty = 1 AND COALESCE(sync_refusal_code, '') <> ''",
+    );
+    return (rows.first['c'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Lève le refus : l'échantillon repart au prochain envoi.
+  Future<void> resendRefused(String uuid) async {
+    final db = await _db;
+    await db.update(
+      'sample',
+      {
+        'sync_refusal_code': null,
+        'sync_refusal_message': null,
+        'sync_refused_at': null,
+      },
+      where: 'uuid = ?',
+      whereArgs: [uuid],
+    );
   }
 
   /// Marque comme synchronisés à partir du mapping uuid -> externalId renvoyé par le serveur.
@@ -1028,6 +1160,9 @@ extension SyncHelpers on SampleDao {
           'lastupdated_at': DateTime.now().toIso8601String(),
           'last_sync_attempt': DateTime.now().toIso8601String(),
           'last_sync_error': null,
+          'sync_refusal_code': null,
+          'sync_refusal_message': null,
+          'sync_refused_at': null,
         },
         where: 'uuid = ?',
         whereArgs: [uuid],

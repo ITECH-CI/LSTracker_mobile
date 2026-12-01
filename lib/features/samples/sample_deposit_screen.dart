@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/models/sample.dart';
+import 'package:lstracker/widgets/inline_warning.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
+import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/form_section.dart';
@@ -36,6 +40,9 @@ class _SampleDepositScreenState extends State<SampleDepositScreen> {
   DateTime _date = DateTime.now();
   TimeOfDay _time = TimeOfDay.now();
   String _mode = 'select'; // 'select' | 'scan'
+
+  // Rappel en lecture seule des échantillons sélectionnés.
+  List<Sample> _recap = const [];
 
   // Règle métier kilométrage
   double? _minRequiredKm; // = MAX(startMileage) parmi les IDs sélectionnés
@@ -119,9 +126,12 @@ class _SampleDepositScreenState extends State<SampleDepositScreen> {
         }
       }
 
+      final recap = await SampleRecapPanel.load(_ids);
+
       if (!mounted) return;
       setState(() {
         _labs = labs;
+        _recap = recap;
 
         if (preferredLabId != null &&
             labs.any(
@@ -159,13 +169,15 @@ class _SampleDepositScreenState extends State<SampleDepositScreen> {
       .toList();
 
   Future<void> _pickDate() async {
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final d = await showDatePicker(
       context: context,
-      // Pas de date future ; une valeur enregistrée hors borne est ramenée
-      // à aujourd'hui (sinon showDatePicker lève une assertion).
-      initialDate: _date.isAfter(DateTime.now()) ? DateTime.now() : _date,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      // Fenêtre de saisie : les jours hors plage sont grisés ; une valeur
+      // enregistrée hors fenêtre est ramenée dedans.
+      initialDate: EntryWindow.clampInitial(_date),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (d != null) {
       setState(() {
@@ -308,6 +320,15 @@ class _SampleDepositScreenState extends State<SampleDepositScreen> {
                       ),
                       const SizedBox(height: 14),
 
+                      SampleRecapPanel(
+                        samples: _recap,
+                        fields: (s) => [
+                          RecapField.kmArrival(s),
+                          RecapField.prelevement(s),
+                          RecapField.collecte(s),
+                        ],
+                      ),
+
                       // ===== Saisie / scan du labo =====
                       FormSection(
                         title: 'Laboratoire de destination',
@@ -421,6 +442,13 @@ class _SampleDepositScreenState extends State<SampleDepositScreen> {
                             labelText: 'Kilométrage d\'arrivée *',
                             border: const OutlineInputBorder(),
                             helperText: _kmHint,
+                            helperMaxLines: 2,
+                            helperStyle: _minRequiredKm == null
+                                ? null
+                                : const TextStyle(
+                                    color: InlineWarning.color,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                           ),
                           validator: (v) {
                             if (v == null || v.trim().isEmpty) {

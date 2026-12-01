@@ -1,4 +1,5 @@
 // lib/services/sync_service.dart
+import 'package:lstracker/data/models/sync_refusal.dart';
 import 'package:dio/dio.dart';
 import 'package:lstracker/app_config/app_config.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
@@ -91,9 +92,25 @@ class SyncService {
         'push: $acked/${dirty.length} échantillon(s) confirmés par le serveur',
       );
 
-      // Les rows envoyées mais non acquittées restent dirty et reçoivent
-      // un message d'erreur explicite pour l'UI.
-      final unacked = uuids.where((u) => !uuidToExternalId.containsKey(u)).toList();
+      // Refus individuels : l'échantillon reste en attente, marqué refusé
+      // avec le message du serveur, et n'est plus renvoyé tel quel.
+      final refused = SyncRefusal.parseRejected(data['rejected'])
+        ..removeWhere((u, _) => uuidToExternalId.containsKey(u));
+      if (refused.isNotEmpty) {
+        await dao.markRefused(refused);
+        for (final e in refused.entries) {
+          LogService.instance.warn(
+            _tag,
+            'push: ${e.key} refusé (${e.value.code}) : ${e.value.message}',
+          );
+        }
+      }
+
+      // Les rows envoyées mais ni acquittées ni refusées restent dirty et
+      // reçoivent un message d'erreur explicite pour l'UI.
+      final unacked = uuids
+          .where((u) => !uuidToExternalId.containsKey(u) && !refused.containsKey(u))
+          .toList();
       if (unacked.isNotEmpty) {
         await dao.markPushFailed(
           unacked,

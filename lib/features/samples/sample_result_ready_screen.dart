@@ -1,5 +1,8 @@
 // lib/features/samples/sample_result_ready_screen.dart
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
+import 'package:lstracker/utils/entry_window.dart';
+import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/db/app_database.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
 import 'package:lstracker/data/models/sample.dart';
@@ -73,13 +76,15 @@ class _DateTimePickerFieldState extends State<DateTimePickerField> {
     if (_picking) return;
     _picking = true;
     _unfocus();
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final picked = await showDatePicker(
       context: context,
-      // Pas de date future ; une valeur enregistrée hors borne est ramenée
-      // à aujourd'hui (sinon showDatePicker lève une assertion).
-      initialDate: _dt.isAfter(DateTime.now()) ? DateTime.now() : _dt,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      // Fenêtre de saisie : les jours hors plage sont grisés ; une valeur
+      // enregistrée hors fenêtre est ramenée dedans.
+      initialDate: EntryWindow.clampInitial(_dt),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (!mounted) return;
     if (picked != null) {
@@ -304,7 +309,7 @@ class _SampleResultReadyScreenState extends State<SampleResultReadyScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            "La fin d'analyse ne peut pas être postérieure à la validation.",
+            "La réalisation ne peut pas être postérieure à la validation.",
           ),
         ),
       );
@@ -318,12 +323,12 @@ class _SampleResultReadyScreenState extends State<SampleResultReadyScreen> {
             : await dao.stepDateError(
                 _analysisEnd!,
                 ids,
-                after: ['collection_date'],
+                after: ['collection_date', 'accepted_date'],
               )) ??
         await dao.stepDateError(
           _releasedAt!,
           ids,
-          after: ['collection_date'],
+          after: ['collection_date', 'accepted_date'],
         );
     if (dateError != null) {
       if (!mounted) return;
@@ -432,6 +437,12 @@ class _SampleResultReadyScreenState extends State<SampleResultReadyScreen> {
   Widget build(BuildContext context) {
     // Rôle préchargé via AuthUtils.prime() au boot, lookup synchrone.
     final role = AuthUtils.roleOrNull() ?? 'ADMIN';
+    if (!AuthUtils.canDoLabTasks(role)) {
+      return const ReservedActionScreen(
+        title: 'Résultat prêt',
+        message: ReservedActionScreen.labOnly,
+      );
+    }
     final title = _isBatch
         ? 'Résultats prêts (${_samples.length})'
         : 'Résultat prêt \n ${_samples.isEmpty ? '' : _labelFor(_samples.first)}';
@@ -460,11 +471,21 @@ class _SampleResultReadyScreenState extends State<SampleResultReadyScreen> {
                   _isBatch ? _batchHeader() : _singleHeader(_samples.first),
                   const SizedBox(height: 12),
 
-                  // Fin analyse
+                  // Prélèvement (type et nature) et date d'acceptation,
+                  // rappelés en lecture seule.
+                  SampleRecapPanel(
+                    samples: _samples,
+                    fields: (s) => [
+                      RecapField.prelevement(s),
+                      RecapField.acceptation(s),
+                    ],
+                  ),
+
+                  // Réalisation de l'analyse
                   DateTimePickerField(
                     key: const ValueKey('analysis-end'),
-                    dateLabel: 'Fin analyse (date)',
-                    timeLabel: 'Fin analyse (heure)',
+                    dateLabel: 'Date de réalisation',
+                    timeLabel: 'Heure de réalisation',
                     initial: _analysisEnd,
                     onChanged: (dt) => _analysisEnd = dt,
                   ),
@@ -473,8 +494,8 @@ class _SampleResultReadyScreenState extends State<SampleResultReadyScreen> {
                   // Validation biologique (obligatoire)
                   DateTimePickerField(
                     key: const ValueKey('released-at'),
-                    dateLabel: 'Validation biologique (date)',
-                    timeLabel: 'Validation biologique (heure)',
+                    dateLabel: 'Date de validation *',
+                    timeLabel: 'Heure de validation *',
                     initial: _releasedAt,
                     onChanged: (dt) => _releasedAt = dt,
                     validator: (_) =>

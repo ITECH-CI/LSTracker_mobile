@@ -15,6 +15,7 @@ import '../../data/db/sample_dao.dart';
 import '../../data/models/sample.dart';
 import 'sample_accept_screen.dart';
 import 'sample_deposit_edit_screen.dart';
+import 'sample_list_actions.dart';
 import 'sample_deposit_screen.dart';
 import 'sample_detail_screen.dart';
 import 'sample_edit_screen.dart';
@@ -214,17 +215,6 @@ class _SampleListScreenState extends State<SampleListScreen> {
     });
   }
 
-  bool get _isCollected => status == SampleStatus.onTransit;
-  bool get _isDelivered =>
-      (status == SampleStatus.receivedAtDistrictLab ||
-      status == SampleStatus.receivedAtHub ||
-      status == SampleStatus.receivedAtReferenceLab ||
-      status == SampleStatus.receivedAtTbLab);
-  bool get _isAccepted =>
-      (status == SampleStatus.acceptedAtDistrictLab ||
-      status == SampleStatus.acceptedAtHub ||
-      status == SampleStatus.acceptedAtReferenceLab ||
-      status == SampleStatus.acceptedAtTbLab);
   bool get _canEditOne => selectedIds.length == 1;
   bool get _canDeleteOne => selectedIds.length == 1;
   bool get _canDepositMany => selectedIds.isNotEmpty;
@@ -364,7 +354,15 @@ class _SampleListScreenState extends State<SampleListScreen> {
 
   PreferredSizeWidget _buildAppBar(String userRole) {
     final n = selectedIds.length;
-    final conveyorTasks = AuthUtils.canDoConveyorTasks(userRole);
+    final actions = sampleListActionsFor(status: status, role: userRole);
+    final any = selectedIds.isNotEmpty;
+    IconButton btn(String tooltip, IconData icon,
+            bool enabled, VoidCallback onPressed) =>
+        IconButton(
+          tooltip: tooltip,
+          onPressed: enabled ? onPressed : null,
+          icon: Icon(icon),
+        );
     return AppBar(
       leading: IconButton(
         icon: const Icon(Icons.close),
@@ -373,65 +371,35 @@ class _SampleListScreenState extends State<SampleListScreen> {
       ),
       title: Text('$n sélectionné${n > 1 ? 's' : ''}'),
       actions: [
-        if (userRole != "USER") ...[
-          if (_isCollected && conveyorTasks) ...[
-            IconButton(
-              tooltip: 'Déposer au labo',
-              onPressed: _canDepositMany ? _actionDepositMany : null,
-              icon: const Icon(Icons.biotech_outlined),
-            ),
-            IconButton(
-              tooltip: 'Modifier',
-              onPressed: _canEditOne ? _actionEditOne : null,
-              icon: const Icon(Icons.edit_outlined),
-            ),
-            IconButton(
-              tooltip: 'Supprimer',
-              onPressed: _canDeleteOne ? _actionDeleteOne : null,
-              icon: const Icon(Icons.delete_outline),
-            ),
-          ] else if (_isAccepted) ...[
-            IconButton(
-              tooltip: 'Résultat prêt',
-              onPressed: selectedIds.isNotEmpty
-                  ? _actionResultReadyMany
-                  : null,
-              icon: const Icon(Icons.assignment_turned_in_outlined),
-            ),
-            IconButton(
-              tooltip: 'Analyses échouées',
-              onPressed: selectedIds.isNotEmpty
-                  ? _actionAnalysisFailedMany
-                  : null,
-              icon: const Icon(Icons.report_problem_outlined),
-            ),
-          ] else if (_isDelivered) ...[
-            IconButton(
-              tooltip: 'Accepter',
-              onPressed: _canEditOne ? _actionAcceptOne : null,
-              icon: const Icon(Icons.verified_outlined),
-            ),
-            IconButton(
-              tooltip: 'Rejeter',
-              onPressed: selectedIds.isNotEmpty ? _actionRejectMany : null,
-              icon: const Icon(Icons.block_outlined),
-            ),
-            if (conveyorTasks)
-              IconButton(
-                tooltip: 'Modifier le dépôt',
-                onPressed: _canEditOne ? _actionEditDepositOne : null,
-                icon: const Icon(Icons.edit_outlined),
-              ),
-          ] else if (status == SampleStatus.analysisDone && conveyorTasks) ...[
-            IconButton(
-              tooltip: 'Récupérer les résultats',
-              onPressed: selectedIds.isNotEmpty
-                  ? _actionCollectResultsMany
-                  : null,
-              icon: const Icon(Icons.assignment_turned_in_outlined),
-            ),
-          ],
-        ],
+        if (actions.contains(SampleListAction.depositToLab))
+          btn('Déposer au labo',
+              Icons.biotech_outlined, _canDepositMany, _actionDepositMany),
+        if (actions.contains(SampleListAction.edit))
+          btn('Modifier', Icons.edit_outlined,
+              _canEditOne, _actionEditOne),
+        if (actions.contains(SampleListAction.delete))
+          btn('Supprimer', Icons.delete_outline,
+              _canDeleteOne, _actionDeleteOne),
+        if (actions.contains(SampleListAction.resultReady))
+          btn('Résultat prêt',
+              Icons.assignment_turned_in_outlined, any,
+              _actionResultReadyMany),
+        if (actions.contains(SampleListAction.analysisFailed))
+          btn('Analyses échouées',
+              Icons.report_problem_outlined, any, _actionAnalysisFailedMany),
+        if (actions.contains(SampleListAction.accept))
+          btn('Accepter', Icons.verified_outlined,
+              _canEditOne, _actionAcceptOne),
+        if (actions.contains(SampleListAction.reject))
+          btn('Rejeter', Icons.block_outlined, any,
+              _actionRejectMany),
+        if (actions.contains(SampleListAction.editDeposit))
+          btn('Modifier le dépôt',
+              Icons.edit_outlined, _canEditOne, _actionEditDepositOne),
+        if (actions.contains(SampleListAction.collectResults))
+          btn('Récupérer les résultats',
+              Icons.assignment_turned_in_outlined, any,
+              _actionCollectResultsMany),
       ],
     );
   }
@@ -444,7 +412,6 @@ class _SampleListScreenState extends State<SampleListScreen> {
     final dateTxt = s.collectionDate?.isNotEmpty == true
         ? CustomDateUtils.toHumanReadable(s.collectionDate)
         : null;
-    final prelevement = SampleListItem.prelevementText(s.sampleNature, dateTxt);
     final labName = s.destinationLabId != null
         ? (labNames[s.destinationLabId!] ?? '#${s.destinationLabId}')
         : null;
@@ -455,9 +422,13 @@ class _SampleListScreenState extends State<SampleListScreen> {
     final lines = <SampleInfoLine>[
       if (s.patientIdentifier?.isNotEmpty == true)
         SampleInfoLine(Icons.person_outline, 'Patient: ${s.patientIdentifier}'),
-      if (prelevement != null)
-        SampleInfoLine(Icons.water_drop_outlined, prelevement,
-            color: SampleListItem.typeColor(s.sampleType)),
+      SampleListItem.prelevementLine(s.sampleNature, dateTxt,
+          color: SampleListItem.typeColor(s.sampleType)),
+      if (CustomDateUtils.toHumanReadable(s.pickupDate) != null)
+        SampleInfoLine(
+          Icons.local_shipping_outlined,
+          'Collecte le ${CustomDateUtils.toHumanReadable(s.pickupDate)}',
+        ),
       if (labName != null)
         SampleInfoLine(Icons.local_hospital_outlined, 'Labo: $labName'),
       if (s.fromSiteName?.isNotEmpty == true)

@@ -1,11 +1,26 @@
 import 'package:flutter/material.dart';
 
+/// Morceau de texte ; [muted] : grisé et en italique (valeur absente).
+class TextPart {
+  final String text;
+  final bool muted;
+  const TextPart(this.text, {this.muted = false});
+}
+
 /// Une ligne d'info (icône + texte) pour le corps d'un [SampleListItem].
 class SampleInfoLine {
   final IconData icon;
   final String text;
   final Color? color;
-  const SampleInfoLine(this.icon, this.text, {this.color});
+
+  /// Texte en plusieurs morceaux, dont certains grisés ; [text] en est la
+  /// concaténation.
+  final List<TextPart>? parts;
+
+  const SampleInfoLine(this.icon, this.text, {this.color}) : parts = null;
+
+  SampleInfoLine.parts(this.icon, List<TextPart> this.parts, {this.color})
+    : text = parts.map((p) => p.text).join();
 }
 
 /// List item harmonisé pour afficher un échantillon dans les listes.
@@ -71,17 +86,48 @@ class SampleListItem extends StatelessWidget {
     return _typeColors[type.trim().toUpperCase()] ?? const Color(0xFF64748B);
   }
 
-  /// Construit la ligne "Prélèvement: {nature} le {date}" (parties optionnelles).
-  /// Retourne null si ni nature ni date.
-  static String? prelevementText(String? nature, String? humanReadableDate) {
-    final n = nature?.trim();
-    final d = humanReadableDate?.trim();
-    if (n?.isNotEmpty == true && d?.isNotEmpty == true) {
-      return 'Prélèvement: $n le $d';
-    }
-    if (n?.isNotEmpty == true) return 'Prélèvement: $n';
-    if (d?.isNotEmpty == true) return 'Prélèvement le $d';
-    return null;
+  static const natureMissing = 'Nature non renseignée';
+
+  /// « CV · PLASMA le 01/11/2026 à 10:00 » : type de bilan s'il est donné,
+  /// nature du prélèvement (« Nature non renseignée », grisé, si elle
+  /// manque), puis date si elle existe.
+  static List<TextPart> prelevementParts({
+    String? type,
+    String? nature,
+    String? date,
+  }) {
+    final t = type?.trim() ?? '';
+    final n = nature?.trim() ?? '';
+    final d = date?.trim() ?? '';
+    return [
+      if (t.isNotEmpty) TextPart('$t · '),
+      n.isEmpty ? const TextPart(natureMissing, muted: true) : TextPart(n),
+      if (d.isNotEmpty) TextPart(' le $d'),
+    ];
+  }
+
+  /// Ligne « Prélèvement: … » des listes, toujours présente : la nature du
+  /// prélèvement est un critère d'acceptation au laboratoire.
+  static SampleInfoLine prelevementLine(
+    String? nature,
+    String? humanReadableDate, {
+    Color? color,
+  }) => SampleInfoLine.parts(Icons.water_drop_outlined, [
+    const TextPart('Prélèvement: '),
+    ...prelevementParts(nature: nature, date: humanReadableDate),
+  ], color: color);
+
+  /// Ligne « Site de collecte: … » : le nom porté par l'échantillon, sinon
+  /// celui du référentiel local [siteNames] pour son identifiant.
+  static String siteText(
+    String? siteName,
+    int? siteId,
+    Map<int, String> siteNames,
+  ) {
+    final own = siteName?.trim() ?? '';
+    final ref = siteId == null ? '' : (siteNames[siteId]?.trim() ?? '');
+    final name = own.isNotEmpty ? own : ref;
+    return 'Site de collecte: ${name.isEmpty ? 'Non renseigné' : name}';
   }
 
   Widget _badge() {
@@ -123,8 +169,21 @@ class SampleListItem extends StatelessWidget {
           Icon(l.icon, size: 14, color: l.color ?? Colors.grey.shade500),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(
-              l.text,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  for (final p in l.parts ?? [TextPart(l.text)])
+                    TextSpan(
+                      text: p.text,
+                      style: p.muted
+                          ? TextStyle(
+                              color: Colors.grey.shade500,
+                              fontStyle: FontStyle.italic,
+                            )
+                          : null,
+                    ),
+                ],
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700),

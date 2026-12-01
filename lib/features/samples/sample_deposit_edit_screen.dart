@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
+import 'package:lstracker/utils/entry_window.dart';
+import 'package:lstracker/features/samples/sample_list_actions.dart';
+import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/global_bottom_nav.dart';
@@ -129,13 +133,15 @@ class _SampleDepositEditScreenState extends State<SampleDepositEditScreen> {
       .toList();
 
   Future<void> _pickDate() async {
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final d = await showDatePicker(
       context: context,
-      // Pas de date future ; une valeur enregistrée hors borne est ramenée
-      // à aujourd'hui (sinon showDatePicker lève une assertion).
-      initialDate: _date.isAfter(DateTime.now()) ? DateTime.now() : _date,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      // Fenêtre de saisie : les jours hors plage sont grisés ; une valeur
+      // enregistrée hors fenêtre est ramenée dedans.
+      initialDate: EntryWindow.clampInitial(_date),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (d != null) {
       setState(() {
@@ -219,6 +225,21 @@ class _SampleDepositEditScreenState extends State<SampleDepositEditScreen> {
   Widget build(BuildContext context) {
     // Rôle préchargé via AuthUtils.prime() au boot, lookup synchrone.
     final userRole = AuthUtils.roleOrNull() ?? 'ADMIN';
+    if (!AuthUtils.canDoConveyorTasks(userRole)) {
+      return const ReservedActionScreen(
+        title: 'Modifier le dépôt',
+        message: ReservedActionScreen.conveyorOnly,
+      );
+    }
+    if (!_loading &&
+        _sample != null &&
+        !isAwaitingLabReception(_sample!.sampleStatus)) {
+      return const ReservedActionScreen(
+        title: 'Modifier le dépôt',
+        message: 'Le laboratoire a déjà reçu cet échantillon : '
+            'le dépôt ne peut plus être modifié.',
+      );
+    }
     return Scaffold(
           appBar: AppBar(title: const Text('Modifier le dépôt')),
           bottomNavigationBar: GlobalBottomNav(
@@ -232,6 +253,14 @@ class _SampleDepositEditScreenState extends State<SampleDepositEditScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      SampleRecapPanel(
+                        samples: [if (_sample != null) _sample!],
+                        fields: (s) => [
+                          RecapField.kmArrival(s),
+                          RecapField.prelevement(s),
+                          RecapField.collecte(s),
+                        ],
+                      ),
                       DropdownButtonFormField<int>(
                         value: _labId,
                         isExpanded: true,

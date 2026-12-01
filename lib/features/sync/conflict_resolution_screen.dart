@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/sample_list_item.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
 import 'package:lstracker/data/models/sample.dart';
 import 'package:lstracker/data/services/log_service.dart';
@@ -210,6 +211,13 @@ class _ConflictResolutionScreenState extends State<ConflictResolutionScreen> {
 
             // Détails clés
             _buildKv('Statut', SampleStatus.label(s.sampleStatus)),
+            _buildKvParts(
+              'Prélèvement',
+              SampleListItem.prelevementParts(
+                type: s.sampleType,
+                nature: s.sampleNature,
+              ),
+            ),
             _buildKv('Site', s.fromSiteName ?? 'Non renseigné'),
             _buildKv('Date collecte', _fmtDate(s.collectionDate)),
             _buildKv('Dernière modif. locale', _fmtDate(s.lastupdatedAt)),
@@ -261,6 +269,39 @@ class _ConflictResolutionScreenState extends State<ConflictResolutionScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildKvParts(String label, List<TextPart> parts) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 130,
+            child: Text(label,
+                style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          ),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                for (final p in parts)
+                  TextSpan(
+                    text: p.text,
+                    style: p.muted
+                        ? const TextStyle(
+                            color: Colors.black45,
+                            fontStyle: FontStyle.italic,
+                          )
+                        : null,
+                  ),
+              ]),
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ],
       ),
     );
   }

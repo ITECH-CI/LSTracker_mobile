@@ -25,7 +25,7 @@ class _ResultsReadyListScreenState extends State<ResultsReadyListScreen> {
   bool _loading = true;
   String? _error;
 
-  late int _labId;
+  int? _labId;
   late String _labName;
   late String _type;
 
@@ -71,7 +71,7 @@ class _ResultsReadyListScreenState extends State<ResultsReadyListScreen> {
 
     final args =
         ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-    _labId = (args?['labId'] as int?) ?? 0;
+    _labId = args?['labId'] as int?;
     _labName = (args?['labName'] as String?) ?? 'Labo';
     _type = (args?['type'] as String?) ?? 'Autre';
     _load();
@@ -280,14 +280,9 @@ class _ResultsReadyListScreenState extends State<ResultsReadyListScreen> {
                         if ((s.patientIdentifier ?? '').isNotEmpty)
                           SampleInfoLine(Icons.person_outline,
                               'Patient: ${s.patientIdentifier}'),
-                        if (SampleListItem.prelevementText(
-                                s.sampleNature, dateTxt) !=
-                            null)
-                          SampleInfoLine(
-                              Icons.water_drop_outlined,
-                              SampleListItem.prelevementText(
-                                  s.sampleNature, dateTxt)!,
-                              color: SampleListItem.typeColor(s.sampleType)),
+                        SampleListItem.prelevementLine(
+                            s.sampleNature, dateTxt,
+                            color: SampleListItem.typeColor(s.sampleType)),
                         if ((s.labNumber ?? '').isNotEmpty)
                           SampleInfoLine(Icons.tag, 'N° Labo: ${s.labNumber}'),
                         if ((s.analysisReleasedDate ?? '').isNotEmpty)

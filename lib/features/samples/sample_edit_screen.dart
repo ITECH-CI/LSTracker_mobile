@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/db/referential_dao.dart';
+import 'package:lstracker/widgets/inline_warning.dart';
+import 'package:lstracker/utils/entry_window.dart';
 import 'package:intl/intl.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
@@ -45,6 +48,9 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
   int? _destLabId;
   String? _type;
   String? _nature;
+  // Natures proposées : actives, plus celle de l'échantillon si désactivée.
+  List<RefItem> _types = const [];
+  List<RefItem> _natures = const [];
 
   bool _loading = true;
   bool _saving = false;
@@ -59,24 +65,21 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
     super.dispose();
   }
 
-  /// Picker borné à [année-1, aujourd'hui] pour éviter les saisies aberrantes.
+  /// Sélecteur limité à la fenêtre de saisie (jours hors plage grisés). Une
+  /// date enregistrée hors fenêtre reste telle quelle tant qu'on n'en
+  /// choisit pas une autre.
   Future<void> _pickDate(TextEditingController ctl) async {
-    final minD = CustomDateUtils.minCollectionDate;
-    final maxD = CustomDateUtils.maxCollectionDate;
-    var init = CustomDateUtils.parseStored(ctl.text) ?? DateTime.now();
-    // Une valeur enregistrée hors bornes (ex. 2029, ou antérieure à l'an
-    // dernier) ferait lever une assertion à showDatePicker : on la ramène
-    // dans l'intervalle.
-    if (init.isAfter(maxD)) init = maxD;
-    if (init.isBefore(minD)) init = minD;
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final picked = await showDatePicker(
       context: context,
-      initialDate: init,
-      firstDate: CustomDateUtils.minCollectionDate,
-      lastDate: CustomDateUtils.maxCollectionDate,
+      initialDate:
+          EntryWindow.clampInitial(CustomDateUtils.parseStored(ctl.text)),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
-    if (picked != null) {
-      ctl.text = DateFormat('yyyy-MM-dd').format(picked);
+    if (picked != null && mounted) {
+      setState(() => ctl.text = DateFormat('yyyy-MM-dd').format(picked));
     }
   }
 
@@ -127,8 +130,14 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
       _sampleIdCtl.text = (s.sampleIdentifier ?? '');
       _collectionDateCtl.text = (s.collectionDate ?? '');
       _pickupDateCtl.text = (s.pickupDate ?? '');
-      _type = s.sampleType;
-      _nature = s.sampleNature;
+      final refs = ReferentialDao();
+      final types = await refs.options(RefKind.sampleType, current: s.sampleType);
+      final natures =
+          await refs.options(RefKind.sampleNature, current: s.sampleNature);
+      _types = types.items;
+      _natures = natures.items;
+      _type = types.value;
+      _nature = natures.value;
       _destLabId = s.destinationLabId;
       _siteId = s.fromSiteId;
 
@@ -210,6 +219,30 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
     await _loadSitesForCircuit(v);
   }
 
+  /// Date de prélèvement : hors fenêtre de saisie, du 1er janvier 2024 au
+  /// jour de la collecte.
+  Future<void> _pickPrelevementDate() async {
+    final first = EntryWindow.absoluteMin;
+    final last = EntryWindow.prelevementLastDate(
+      collecte: CustomDateUtils.parseStored(_pickupDateCtl.text),
+    );
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: EntryWindow.clampDay(
+        CustomDateUtils.parseStored(_collectionDateCtl.text),
+        first,
+        last,
+      ),
+      firstDate: first,
+      lastDate: last,
+    );
+    if (picked != null && mounted) {
+      setState(
+        () => _collectionDateCtl.text = DateFormat('yyyy-MM-dd').format(picked),
+      );
+    }
+  }
+
   Future<void> _save() async {
     if (_sample == null) return;
     if (!_formKey.currentState!.validate()) return;
@@ -221,14 +254,13 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
     final dateError =
         (collectedAt == null
             ? null
-            : CustomDateUtils.checkStepDate(collectedAt)) ??
+            : CustomDateUtils.checkPrelevementDate(
+                collectedAt,
+                collecte: pickedUpAt,
+              )) ??
         (pickedUpAt == null
             ? null
-            : CustomDateUtils.checkStepDate(
-                pickedUpAt,
-                notBefore: collectedAt,
-                notBeforeLabel: 'au prélèvement',
-              ));
+            : CustomDateUtils.checkStepDate(pickedUpAt));
     if (dateError != null) {
       ScaffoldMessenger.of(
         context,
@@ -394,22 +426,15 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
                       DropdownButtonFormField<String>(
                         value: _type,
                         isExpanded: true,
-                        items: const [
-                          DropdownMenuItem(value: 'BI', child: Text('BI')),
-                          DropdownMenuItem(value: 'BS', child: Text('BS')),
-                          DropdownMenuItem(value: 'CV', child: Text('CV')),
-                          DropdownMenuItem(value: 'EID', child: Text('EID')),
-                          DropdownMenuItem(value: 'PrEP', child: Text('PrEP')),
-                          DropdownMenuItem(value: 'IVSA', child: Text('IVSA')),
-                          DropdownMenuItem(value: 'TB', child: Text('TB')),
-                          DropdownMenuItem(value: 'HPV', child: Text('HPV')),
-                          DropdownMenuItem(
-                            value: 'Autre',
-                            child: Text('Autre'),
-                          ),
+                        items: [
+                          for (final t in _types)
+                            DropdownMenuItem(
+                              value: t.code,
+                              child: Text(t.display),
+                            ),
                         ],
                         decoration: const InputDecoration(
-                          labelText: 'Nature du bilan démandé',
+                          labelText: 'Nature du bilan demandé',
                           border: OutlineInputBorder(),
                         ),
                         onChanged: (v) => setState(() => _type = v),
@@ -422,31 +447,12 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
                       DropdownButtonFormField<String>(
                         value: _nature,
                         isExpanded: true,
-                        items: const [
-                          DropdownMenuItem(value: 'DBS', child: Text('DBS')),
-                          DropdownMenuItem(
-                            value: 'SANG TOTAL',
-                            child: Text('SANG TOTAL'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'PLASMA',
-                            child: Text('PLASMA'),
-                          ),
-                          DropdownMenuItem(value: 'PSC', child: Text('PSC')),
-                          DropdownMenuItem(
-                            value: 'CRACHAT',
-                            child: Text('CRACHAT'),
-                          ),
-                          DropdownMenuItem(value: 'LCR', child: Text('LCR')),
-                          DropdownMenuItem(
-                            value: 'SELLES',
-                            child: Text('SELLES'),
-                          ),
-                          DropdownMenuItem(value: 'PV', child: Text('PV')),
-                          DropdownMenuItem(
-                            value: 'Autre',
-                            child: Text('Autre'),
-                          ),
+                        items: [
+                          for (final t in _natures)
+                            DropdownMenuItem(
+                              value: t.code,
+                              child: Text(t.display),
+                            ),
                         ],
                         decoration: const InputDecoration(
                           labelText: 'Nature du prélèvement',
@@ -479,9 +485,9 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // Dates : champs en lecture seule + picker borné
-                      // [année-1, aujourd'hui] + validation centralisée pour
-                      // empêcher la saisie de dates aberrantes (ex. année 204).
+                      // Dates : champs en lecture seule. Prélèvement : du
+                      // 1er janvier 2024 à la collecte ; collecte : fenêtre
+                      // de saisie (cf. EntryWindow).
                       TextFormField(
                         controller: _collectionDateCtl,
                         readOnly: true,
@@ -491,7 +497,7 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
                           suffixIcon: IconButton(
                             tooltip: 'Sélectionner une date',
                             icon: const Icon(Icons.calendar_today_outlined),
-                            onPressed: () => _pickDate(_collectionDateCtl),
+                            onPressed: _pickPrelevementDate,
                           ),
                         ),
                         validator: (v) =>
@@ -512,6 +518,13 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
                         ),
                         validator: (v) =>
                             CustomDateUtils.validateCollectionDate(v, required: false),
+                      ),
+                      InlineWarning(
+                        CustomDateUtils.prelevementWarning(
+                          CustomDateUtils.parseStored(_collectionDateCtl.text),
+                          collecte:
+                              CustomDateUtils.parseStored(_pickupDateCtl.text),
+                        ),
                       ),
                       const SizedBox(height: 12),
 

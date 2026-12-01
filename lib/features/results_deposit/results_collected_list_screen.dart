@@ -6,6 +6,7 @@ import 'package:lstracker/widgets/global_bottom_nav.dart';
 import 'package:lstracker/widgets/sample_list_item.dart';
 import 'package:lstracker/widgets/skeleton.dart';
 
+import '../../data/db/app_database.dart';
 import '../../data/db/sample_dao.dart';
 import '../../data/models/sample.dart';
 import 'results_deposit_form_screen.dart';
@@ -27,12 +28,14 @@ class _ResultsCollectedListScreenState
   bool _loading = true;
   String? _error;
 
-  late int _siteId;
+  late String _siteKey;
+  int? _siteId;
   late String _siteLabel;
-  late String _siteName;
 
   final _searchCtl = TextEditingController();
   List<Sample> _items = const [];
+  // Noms des sites du référentiel local, si l'échantillon n'en porte pas.
+  Map<int, String> _siteNames = const {};
   final Set<int> _selected = {};
 
   // Pagination (cf. SampleListScreen).
@@ -73,13 +76,22 @@ class _ResultsCollectedListScreenState
 
     final args =
         ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-    _siteId = (args?['siteId'] as int?) ?? 0;
-    _siteName = (args?['siteName'] as String?) ?? '';
+    _siteKey = (args?['siteKey'] as String?) ?? '';
+    _siteId = args?['siteId'] as int?;
     _siteLabel = (args?['siteLabel'] as String?) ?? 'Site';
     _load();
   }
 
   Future<void> _load() async {
+    if (_siteNames.isEmpty) {
+      final db = await AppDatabase.instance.database;
+      final rows = await db.query('site', columns: ['id', 'name']);
+      _siteNames = {
+        for (final r in rows)
+          if (r['id'] != null) (r['id'] as num).toInt(): '${r['name'] ?? ''}',
+      };
+      if (!mounted) return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -89,8 +101,7 @@ class _ResultsCollectedListScreenState
     });
     try {
       final items = await dao.listCollectedBySite(
-        siteId: _siteId,
-        siteName: _siteName,
+        siteKey: _siteKey,
         query: _searchCtl.text.trim().isEmpty ? null : _searchCtl.text.trim(),
         limit: _pageSize,
         offset: 0,
@@ -115,8 +126,7 @@ class _ResultsCollectedListScreenState
     setState(() => _loadingMore = true);
     try {
       final next = await dao.listCollectedBySite(
-        siteId: _siteId,
-        siteName: _siteName,
+        siteKey: _siteKey,
         query: _searchCtl.text.trim().isEmpty ? null : _searchCtl.text.trim(),
         limit: _pageSize,
         offset: _offset,
@@ -272,17 +282,20 @@ class _ResultsCollectedListScreenState
                           ? CustomDateUtils.toHumanReadable(s.collectionDate)
                           : null;
                       final lines = <SampleInfoLine>[
+                        SampleInfoLine(
+                          Icons.place_outlined,
+                          SampleListItem.siteText(
+                            s.fromSiteName,
+                            s.fromSiteId,
+                            _siteNames,
+                          ),
+                        ),
                         if ((s.patientIdentifier ?? '').isNotEmpty)
                           SampleInfoLine(Icons.person_outline,
                               'Patient: ${s.patientIdentifier}'),
-                        if (SampleListItem.prelevementText(
-                                s.sampleNature, dateTxt) !=
-                            null)
-                          SampleInfoLine(
-                              Icons.water_drop_outlined,
-                              SampleListItem.prelevementText(
-                                  s.sampleNature, dateTxt)!,
-                              color: SampleListItem.typeColor(s.sampleType)),
+                        SampleListItem.prelevementLine(
+                            s.sampleNature, dateTxt,
+                            color: SampleListItem.typeColor(s.sampleType)),
                         if ((s.labNumber ?? '').isNotEmpty)
                           SampleInfoLine(Icons.tag, 'N° Labo: ${s.labNumber}'),
                         if ((s.analysisReleasedDate ?? '').isNotEmpty)

@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import 'package:lstracker/utils/entry_window.dart';
 
 class CustomDateUtils {
   /// Converts a date string to a human-readable format.
@@ -30,12 +31,11 @@ class CustomDateUtils {
     }
   }
 
-  /// Borne basse acceptée pour une date de collecte (année en cours - 1).
-  /// Toute date antérieure est considérée comme une erreur de saisie.
-  static DateTime get minCollectionDate {
-    final now = DateTime.now();
-    return DateTime(now.year - 1, 1, 1);
-  }
+  /// Borne basse d'une date enregistrée : le garde-fou absolu, commun avec
+  /// le serveur. La fenêtre de saisie (EntryWindow) ne s'applique qu'au
+  /// choix d'une date : un échantillon saisi il y a plus de N jours reste
+  /// valide et peut être modifié puis renvoyé.
+  static DateTime get minCollectionDate => EntryWindow.absoluteMin;
 
   /// Borne haute : aujourd'hui (pas de collecte dans le futur).
   /// Inclusif jusqu'à fin de journée (23:59:59).
@@ -60,7 +60,7 @@ class CustomDateUtils {
     }
     final minD = minCollectionDate;
     if (dt.isBefore(minD)) {
-      return 'Date trop ancienne (depuis ${minD.year} uniquement)';
+      return 'Date antérieure au ${DateFormat('dd/MM/yyyy').format(minD)}.';
     }
     if (dt.isAfter(maxCollectionDate)) {
       return 'Date dans le futur non autorisée';
@@ -95,6 +95,37 @@ class CustomDateUtils {
       return 'Date antérieure ${notBeforeLabel ?? "à l'étape précédente"} ($when).';
     }
     return null;
+  }
+
+  /// Écart au-delà duquel un prélèvement est signalé comme ancien.
+  static const oldPrelevementGap = Duration(days: 60);
+  static const oldPrelevementWarning = 'Prélèvement ancien, vérifiez la date.';
+
+  /// Contrôle bloquant de la date de prélèvement : pas avant le 1er janvier
+  /// 2024, pas dans le futur, pas après la collecte. Elle n'est pas soumise
+  /// à la fenêtre de saisie. Retourne null si valide.
+  static String? checkPrelevementDate(DateTime prelevement, {DateTime? collecte}) {
+    if (prelevement.isBefore(EntryWindow.absoluteMin)) {
+      final min = DateFormat('dd/MM/yyyy').format(EntryWindow.absoluteMin);
+      return 'Date de prélèvement antérieure au $min.';
+    }
+    final future = checkStepDate(prelevement);
+    if (future != null) return future;
+    if (collecte != null && prelevement.isAfter(collecte)) {
+      final when = DateFormat('dd/MM/yyyy à HH:mm').format(collecte);
+      return 'Date de prélèvement postérieure à la collecte ($when).';
+    }
+    return null;
+  }
+
+  /// Avertissement non bloquant : prélèvement antérieur de plus de 60 jours
+  /// à la collecte (à aujourd'hui si la collecte n'est pas encore datée).
+  static String? prelevementWarning(DateTime? prelevement, {DateTime? collecte}) {
+    if (prelevement == null) return null;
+    final ref = collecte ?? DateTime.now();
+    return ref.difference(prelevement) > oldPrelevementGap
+        ? oldPrelevementWarning
+        : null;
   }
 
   /// Parse une date stockée ("yyyy-MM-dd", "yyyy-MM-dd HH:mm" ou ISO).

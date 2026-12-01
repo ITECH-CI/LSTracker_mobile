@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lstracker/features/about/about_screen.dart';
 import 'package:lstracker/data/db/metadata_dao.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
 import 'package:lstracker/data/services/auth_service.dart';
@@ -193,13 +194,22 @@ class _AccountMenuButtonState extends State<AccountMenuButton> {
             )
           : const Icon(Icons.account_circle_outlined),
       onSelected: (v) {
-        if (v == 'logout') {
+        if (v == 'about') {
+          AboutScreen.open(context);
+        } else if (v == 'logout') {
           _logout();
         } else if (v == 'exit') {
           _exitApp();
         }
       },
       itemBuilder: (ctx) => [
+        const PopupMenuItem(
+          value: 'about',
+          child: ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('À propos'),
+          ),
+        ),
         const PopupMenuItem(
           value: 'logout',
           child: ListTile(

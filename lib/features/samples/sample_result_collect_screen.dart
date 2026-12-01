@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/inline_warning.dart';
+import 'package:lstracker/data/models/sample.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
+import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/global_bottom_nav.dart';
@@ -28,6 +32,12 @@ class _SampleResultCollectScreenState extends State<SampleResultCollectScreen> {
   DateTime _date = DateTime.now();
   TimeOfDay _time = TimeOfDay.now();
 
+  // Rappel en lecture seule des échantillons sélectionnés.
+  List<Sample> _recap = const [];
+
+  // Dernier relevé kilométrique connu du convoyeur ; null : pas de contrôle.
+  int? _minKm;
+
   @override
   void dispose() {
     _dateCtl.dispose();
@@ -51,6 +61,18 @@ class _SampleResultCollectScreenState extends State<SampleResultCollectScreen> {
     _ids = idsArg.toSet();
 
     _syncDT();
+    _loadRecap();
+  }
+
+  Future<void> _loadRecap() async {
+    final recap = await SampleRecapPanel.load(_ids);
+    final minKm = await dao.lastKnownMileage(await AuthUtils.getUserId());
+    if (mounted) {
+      setState(() {
+        _recap = recap;
+        _minKm = minKm;
+      });
+    }
   }
 
   void _syncDT() {
@@ -60,13 +82,15 @@ class _SampleResultCollectScreenState extends State<SampleResultCollectScreen> {
   }
 
   Future<void> _pickDate() async {
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final d = await showDatePicker(
       context: context,
-      // Pas de date future ; une valeur enregistrée hors borne est ramenée
-      // à aujourd'hui (sinon showDatePicker lève une assertion).
-      initialDate: _date.isAfter(DateTime.now()) ? DateTime.now() : _date,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      // Fenêtre de saisie : les jours hors plage sont grisés ; une valeur
+      // enregistrée hors fenêtre est ramenée dedans.
+      initialDate: EntryWindow.clampInitial(_date),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (d != null) {
       setState(() {
@@ -166,18 +190,35 @@ class _SampleResultCollectScreenState extends State<SampleResultCollectScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                SampleRecapPanel(
+                  samples: _recap,
+                  fields: (s) => [
+                    RecapField.kmArrival(s),
+                    RecapField.prelevement(s),
+                    RecapField.collecte(s),
+                  ],
+                ),
                 TextFormField(
                   controller: _kmStartCtl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Kilométrage départ (collecte résultats)',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
+                    helperText: _minKm == null ? null : 'Doit être ≥ $_minKm km',
+                    helperStyle: const TextStyle(
+                      color: InlineWarning.color,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   validator: (v) {
-                    if (v == null || v.trim().isEmpty)
+                    if (v == null || v.trim().isEmpty) {
                       return 'Saisissez le kilométrage';
-                    if (int.tryParse(v.trim()) == null)
-                      return 'Kilométrage invalide';
+                    }
+                    final km = int.tryParse(v.trim());
+                    if (km == null || km < 0) return 'Kilométrage invalide';
+                    if (_minKm != null && km < _minKm!) {
+                      return 'Doit être ≥ $_minKm km';
+                    }
                     return null;
                   },
                 ),

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/db/referential_dao.dart';
+import 'package:lstracker/widgets/inline_warning.dart';
+import 'package:lstracker/utils/entry_window.dart';
 import 'package:intl/intl.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
@@ -41,11 +44,14 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
   String _siteName = '';
 
   int? _labId;
-  String? _sampleType; // CV, EID, HPV, TB, BI, BS, Autre
-  String? _sampleNature; // sang total, plasma, etc.
+  String? _sampleType; // code du référentiel « Nature du bilan »
+  String? _sampleNature; // code du référentiel « Nature du prélèvement »
 
   // Données de référence
   List<Map<String, Object?>> _labs = const [];
+  // Natures du bilan et du prélèvement : référentiel serveur, sinon repli.
+  List<RefItem> _types = const [];
+  List<RefItem> _natures = const [];
 
   // UI
   bool _saving = false;
@@ -81,6 +87,18 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
     if (mileage != null) _mileageCtl.text = mileage.toString();
     _loadFixedNames();
     _loadLabs();
+    _loadReferentials();
+  }
+
+  Future<void> _loadReferentials() async {
+    final dao = ReferentialDao();
+    final types = await dao.options(RefKind.sampleType);
+    final natures = await dao.options(RefKind.sampleNature);
+    if (!mounted) return;
+    setState(() {
+      _types = types.items;
+      _natures = natures.items;
+    });
   }
 
   Future<void> _loadFixedNames() async {
@@ -156,15 +174,16 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
   }
 
   // Utilitaires de choix date/heure.
-  // Bornes : [année courante - 1, aujourd'hui] — cohérent avec
-  // CustomDateUtils.validateCollectionDate côté validator.
+  // Fenêtre de saisie [aujourd'hui − N jours ; aujourd'hui] : les jours hors
+  // plage sont grisés (cf. EntryWindow).
   Future<void> _pickDate(TextEditingController ctl) async {
-    final init = DateTime.tryParse(ctl.text) ?? DateTime.now();
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final picked = await showDatePicker(
       context: context,
-      initialDate: init,
-      firstDate: CustomDateUtils.minCollectionDate,
-      lastDate: CustomDateUtils.maxCollectionDate,
+      initialDate: EntryWindow.clampInitial(DateTime.tryParse(ctl.text)),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (picked != null) {
       ctl.text = DateFormat('yyyy-MM-dd').format(picked);
@@ -181,33 +200,60 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
     );
     final picked = await showTimePicker(context: context, initialTime: init);
     if (picked != null) {
-      ctl.text = picked.format(context);
       // normaliser en HH:mm 24h
       final dt = DateTime(0, 1, 1, picked.hour, picked.minute);
-      ctl.text = DateFormat('HH:mm').format(dt);
+      if (!mounted) return;
+      setState(() => ctl.text = DateFormat('HH:mm').format(dt));
     }
   }
+
+  /// Date de prélèvement : hors fenêtre de saisie, du 1er janvier 2024 au
+  /// jour de la collecte.
+  Future<void> _pickPrelevementDate() async {
+    final first = EntryWindow.absoluteMin;
+    final last = EntryWindow.prelevementLastDate(
+      collecte: CustomDateUtils.parseStored(_pickupDateCtl.text),
+    );
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: EntryWindow.clampDay(
+        CustomDateUtils.parseStored(_collectionDateCtl.text),
+        first,
+        last,
+      ),
+      firstDate: first,
+      lastDate: last,
+    );
+    if (picked != null && mounted) {
+      setState(
+        () => _collectionDateCtl.text = DateFormat('yyyy-MM-dd').format(picked),
+      );
+    }
+  }
+
+  DateTime? get _prelevementAt =>
+      CustomDateUtils.parseStored(
+        '${_collectionDateCtl.text.trim()}T${_collectionTimeCtl.text.trim()}',
+      ) ??
+      CustomDateUtils.parseStored(_collectionDateCtl.text);
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
     // Chronologie : prélèvement (date + heure) pas dans le futur ; enlèvement
     // ni dans le futur, ni avant le prélèvement.
-    final collectedAt = CustomDateUtils.parseStored(
-      '${_collectionDateCtl.text.trim()}T${_collectionTimeCtl.text.trim()}',
-    );
+    final collectedAt = _prelevementAt;
     final pickedUpAt = CustomDateUtils.parseStored(_pickupDateCtl.text);
     final dateError =
         (collectedAt == null
             ? null
-            : CustomDateUtils.checkStepDate(collectedAt)) ??
+            : CustomDateUtils.checkPrelevementDate(
+                collectedAt,
+                collecte: pickedUpAt,
+              )) ??
         (pickedUpAt == null
             ? null
-            : CustomDateUtils.checkStepDate(
-                pickedUpAt,
-                notBefore: collectedAt,
-                notBeforeLabel: 'au prélèvement',
-              ));
+            : CustomDateUtils.checkStepDate(pickedUpAt));
     if (dateError != null) {
       ScaffoldMessenger.of(
         context,
@@ -485,16 +531,10 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: _sampleType,
-                  items: const [
-                    DropdownMenuItem(value: 'BI', child: Text('BI')),
-                    DropdownMenuItem(value: 'BS', child: Text('BS')),
-                    DropdownMenuItem(value: 'CV', child: Text('CV')),
-                    DropdownMenuItem(value: 'EID', child: Text('EID')),
-                    DropdownMenuItem(value: 'PrEP', child: Text('PrEP')),
-                    DropdownMenuItem(value: 'IVSA', child: Text('IVSA')),
-                    DropdownMenuItem(value: 'TB', child: Text('TB')),
-                    DropdownMenuItem(value: 'HPV', child: Text('HPV')),
-                    DropdownMenuItem(value: 'Autre', child: Text('Autre')),
+                  isExpanded: true,
+                  items: [
+                    for (final t in _types)
+                      DropdownMenuItem(value: t.code, child: Text(t.display)),
                   ],
                   decoration: const InputDecoration(
                     labelText: 'Nature du bilan demandé *',
@@ -507,20 +547,10 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   initialValue: _sampleNature,
-                  items: const [
-                    DropdownMenuItem(value: 'DBS', child: Text('DBS')),
-                    DropdownMenuItem(
-                        value: 'SANG TOTAL', child: Text('SANG TOTAL')),
-                    DropdownMenuItem(
-                        value: 'PLASMA', child: Text('PLASMA')),
-                    DropdownMenuItem(value: 'PSC', child: Text('PSC')),
-                    DropdownMenuItem(
-                        value: 'CRACHAT', child: Text('CRACHAT')),
-                    DropdownMenuItem(value: 'LCR', child: Text('LCR')),
-                    DropdownMenuItem(
-                        value: 'SELLES', child: Text('SELLES')),
-                    DropdownMenuItem(value: 'PV', child: Text('PV')),
-                    DropdownMenuItem(value: 'Autre', child: Text('Autre')),
+                  isExpanded: true,
+                  items: [
+                    for (final t in _natures)
+                      DropdownMenuItem(value: t.code, child: Text(t.display)),
                   ],
                   decoration: const InputDecoration(
                     labelText: 'Nature du prélèvement *',
@@ -554,7 +584,7 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
                             tooltip: 'Sélectionner une date',
                             icon: const Icon(
                                 Icons.calendar_today_outlined),
-                            onPressed: () => _pickDate(_collectionDateCtl),
+                            onPressed: _pickPrelevementDate,
                           ),
                         ),
                         validator: CustomDateUtils.validateCollectionDate,
@@ -599,13 +629,22 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
                               .format(DateTime.now()),
                         );
                         await _pickTime(timeCtl);
-                        _pickupDateCtl.text = '$date ${timeCtl.text}';
+                        if (!mounted) return;
+                        setState(
+                          () => _pickupDateCtl.text = '$date ${timeCtl.text}',
+                        );
                       },
                     ),
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
                       ? 'Choisissez la date/heure'
                       : null,
+                ),
+                InlineWarning(
+                  CustomDateUtils.prelevementWarning(
+                    _prelevementAt,
+                    collecte: CustomDateUtils.parseStored(_pickupDateCtl.text),
+                  ),
                 ),
               ],
             ),

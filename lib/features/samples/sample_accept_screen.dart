@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
+import 'package:lstracker/utils/entry_window.dart';
+import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/form_section.dart';
@@ -99,13 +102,15 @@ class _SampleAcceptScreenState extends State<SampleAcceptScreen> {
   }
 
   Future<void> _pickDate() async {
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final d = await showDatePicker(
       context: context,
-      // Pas de date future ; une valeur enregistrée hors borne est ramenée
-      // à aujourd'hui (sinon showDatePicker lève une assertion).
-      initialDate: _date.isAfter(DateTime.now()) ? DateTime.now() : _date,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      // Fenêtre de saisie : les jours hors plage sont grisés ; une valeur
+      // enregistrée hors fenêtre est ramenée dedans.
+      initialDate: EntryWindow.clampInitial(_date),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (d != null) {
       setState(() {
@@ -180,6 +185,12 @@ class _SampleAcceptScreenState extends State<SampleAcceptScreen> {
   Widget build(BuildContext context) {
     // Rôle préchargé via AuthUtils.prime() au boot, lookup synchrone.
     final userRole = AuthUtils.roleOrNull() ?? 'ADMIN';
+    if (!AuthUtils.canDoLabTasks(userRole)) {
+      return const ReservedActionScreen(
+        title: 'Accepter l\'échantillon',
+        message: ReservedActionScreen.labOnly,
+      );
+    }
     return Scaffold(
           appBar: AppBar(title: const Text('Accepter l\'échantillon')),
           bottomNavigationBar: GlobalBottomNav(
@@ -205,6 +216,14 @@ class _SampleAcceptScreenState extends State<SampleAcceptScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      SampleRecapPanel(
+                        samples: [if (_sample != null) _sample!],
+                        fields: (s) => [
+                          RecapField.prelevement(s),
+                          RecapField.collecte(s),
+                        ],
+                      ),
+
                       // ===== Échantillon (lecture seule) =====
                       FormSection(
                         title: 'Échantillon',

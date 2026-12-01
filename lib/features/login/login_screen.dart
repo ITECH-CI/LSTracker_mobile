@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:lstracker/features/login/login_error.dart';
+import 'package:lstracker/features/about/about_screen.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -21,7 +23,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _remember = true;
   bool _loading = false;
   bool _showPassword = false;
-  String? _error;
+  LoginErrorMessage? _error;
 
   @override
   void initState() {
@@ -46,7 +48,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (mounted) {
         setState(() {
-          _error = 'Impossible d\'ouvrir le lien: $url';
+          _error = LoginErrorMessage('Impossible d\'ouvrir le lien: $url');
         });
       }
     }
@@ -88,11 +90,18 @@ class _LoginScreenState extends State<LoginScreen> {
           'message=${e.message} ; data=${e.response?.data}');
 
       // Message convivial selon le type d'erreur. On ne renvoie JAMAIS la
-      // réponse brute du backend (peut contenir une stacktrace).
+      // réponse brute du backend (peut contenir une stacktrace) : sur un
+      // 401, seul son champ `message` (tentatives restantes, blocage).
       final status = e.response?.statusCode;
+      if (status == 401) {
+        setState(() {
+          _error = LoginErrorMessage.unauthorized(e.response?.data);
+        });
+        return;
+      }
       String userMsg;
-      if (status == 401 || status == 403) {
-        userMsg = 'Identifiant ou mot de passe incorrect.';
+      if (status == 403) {
+        userMsg = LoginErrorMessage.generic;
       } else if (status == 400) {
         userMsg = 'Requête invalide. Vérifiez vos informations de connexion.';
       } else if (status != null && status >= 500) {
@@ -107,12 +116,14 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
       setState(() {
-        _error = userMsg;
+        _error = LoginErrorMessage(userMsg);
       });
     } catch (e) {
       debugPrint('Login unexpected error: $e');
       setState(() {
-        _error = 'Une erreur inattendue est survenue. Réessayez.';
+        _error = const LoginErrorMessage(
+          'Une erreur inattendue est survenue. Réessayez.',
+        );
       });
     } finally {
       if (mounted) {
@@ -228,10 +239,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             if (_error != null) ...[
                               const SizedBox(height: 8),
-                              Text(
-                                _error!,
-                                style: const TextStyle(color: Colors.red),
-                              ),
+                              LoginErrorView(_error!),
                             ],
                             const SizedBox(height: 12),
                             SizedBox(
@@ -285,6 +293,21 @@ class _LoginScreenState extends State<LoginScreen> {
                                       'Politique de confidentialité',
                                       style: linkStyle,
                                     ),
+                                  ),
+                                ),
+                                Text(
+                                  '|',
+                                  style: TextStyle(color: theme.disabledColor),
+                                ),
+                                InkWell(
+                                  onTap: () => AboutScreen.open(context),
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4.0,
+                                      vertical: 2.0,
+                                    ),
+                                    child: Text('À propos', style: linkStyle),
                                   ),
                                 ),
                               ],

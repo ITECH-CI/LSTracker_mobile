@@ -78,4 +78,12 @@ class AuthUtils {
     final r = role?.toUpperCase();
     return r == 'CONVOYEUR' || r == 'ADMIN';
   }
+
+  /// Tâches de laboratoire : accepter, rejeter, déclarer un résultat prêt
+  /// ou une analyse échouée. Elles incombent au biologiste (et à l'admin) ;
+  /// le convoyeur ne fait que suivre ces étapes, en consultation.
+  static bool canDoLabTasks(String? role) {
+    final r = role?.toUpperCase();
+    return r == 'BIOLOGISTE' || r == 'ADMIN';
+  }
 }

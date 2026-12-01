@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/sample_list_item.dart';
+import 'package:lstracker/data/services/auto_sync_manager.dart';
+import 'package:lstracker/widgets/sync_refusal_banner.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/utils/custom_date_utils.dart';
 import 'package:lstracker/widgets/global_bottom_nav.dart';
@@ -43,6 +46,18 @@ class _SampleDetailScreenState extends State<SampleDetailScreen> {
       return;
     }
     _load(id);
+  }
+
+  Future<void> _resendRefused() async {
+    final s = _sample;
+    if (s == null) return;
+    await SampleDao().resendRefused(s.uuid);
+    AutoSyncManager.instance.pushNow();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Échantillon renvoyé au serveur.')),
+    );
+    if (s.id != null) await _load(s.id!);
   }
 
   Future<void> _load(int id) async {
@@ -124,6 +139,19 @@ class _SampleDetailScreenState extends State<SampleDetailScreen> {
     );
   }
 
+  /// Nature du prélèvement, ou « Nature non renseignée » grisé en italique.
+  static Widget _natureLabel(String? nature) {
+    final n = nature?.trim() ?? '';
+    if (n.isNotEmpty) return Text(n);
+    return Text(
+      SampleListItem.natureMissing,
+      style: TextStyle(
+        color: Colors.grey.shade600,
+        fontStyle: FontStyle.italic,
+      ),
+    );
+  }
+
   Widget _kv(String label, String? value, {IconData? icon}) {
     final v = (value == null || value.isEmpty) ? 'Non renseigné' : value;
     return ListTile(
@@ -185,6 +213,15 @@ class _SampleDetailScreenState extends State<SampleDetailScreen> {
                         child: ListView(
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
                           children: [
+                            // Refus du serveur au dernier envoi
+                            if (_sample!.isSyncRefused) ...[
+                              SyncRefusalBanner(
+                                code: _sample!.syncRefusalCode,
+                                message: _sample!.syncRefusalMessage,
+                                onResend: _resendRefused,
+                              ),
+                              const SizedBox(height: 8),
+                            ],
                             // Carte d’entête avec icône sync
                             Card(
                               shape: RoundedRectangleBorder(
@@ -227,6 +264,18 @@ class _SampleDetailScreenState extends State<SampleDetailScreen> {
                                                 label: Text(
                                                   _sample!.sampleType ??
                                                       'Type : Non renseigné',
+                                                ),
+                                              ),
+                                              Chip(
+                                                key: const ValueKey(
+                                                  'detail-nature',
+                                                ),
+                                                avatar: const Icon(
+                                                  Icons.water_drop_outlined,
+                                                  size: 18,
+                                                ),
+                                                label: _natureLabel(
+                                                  _sample!.sampleNature,
                                                 ),
                                               ),
                                               Chip(

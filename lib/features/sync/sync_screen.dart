@@ -2,12 +2,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/app_nav.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
 import 'package:lstracker/data/services/dio_client.dart';
 import 'package:lstracker/data/services/log_service.dart';
 import 'package:lstracker/data/services/meta_sync_service.dart';
 import 'package:lstracker/data/services/sync_service.dart';
 import 'package:lstracker/features/sync/conflict_resolution_screen.dart';
+import 'package:lstracker/features/sync/refused_samples_screen.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/global_bottom_nav.dart';
 import 'package:share_plus/share_plus.dart';
@@ -29,6 +31,7 @@ class _SyncScreenState extends State<SyncScreen> {
   DateTime? _lastPull;
   int _pendingDirty = 0;
   int _pendingConflicts = 0;
+  int _pendingRefused = 0;
 
   /// Snapshot du journal pour affichage; on s'abonne au stream pour le rafraîchir.
   List<LogEntry> _logs = [];
@@ -59,11 +62,13 @@ class _SyncScreenState extends State<SyncScreen> {
     final last = await _sync.getLastPull();
     final dirty = await _dao.countDirty();
     final conflicts = await _dao.countConflicts();
+    final refused = await _dao.countRefused();
     if (!mounted) return;
     setState(() {
       _lastPull = last;
       _pendingDirty = dirty;
       _pendingConflicts = conflicts;
+      _pendingRefused = refused;
     });
   }
 
@@ -151,8 +156,18 @@ class _SyncScreenState extends State<SyncScreen> {
     }
   }
 
+  Future<void> _openRefused() async {
+    await AppNav.pushPage(
+      context,
+      '/sync/refused',
+      (_) => const RefusedSamplesScreen(),
+    );
+    if (!mounted) return;
+    await _refreshStatus();
+  }
+
   Future<void> _openConflicts() async {
-    await Navigator.of(context).pushNamed(ConflictResolutionScreen.route);
+    await AppNav.push(context, ConflictResolutionScreen.route);
     if (!mounted) return;
     await _refreshStatus();
   }
@@ -325,6 +340,55 @@ class _SyncScreenState extends State<SyncScreen> {
                                 Text(
                                   'Choisissez entre votre version locale et la '
                                   'version serveur pour chaque échantillon en conflit.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.red.shade900.withValues(alpha: 0.8),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right, color: Colors.red.shade700),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              // Échantillons refusés par le serveur au dernier envoi
+              if (_pendingRefused > 0) ...[
+                Material(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    onTap: _openRefused,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.red.shade200, width: 1.5),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.block, color: Colors.red.shade700, size: 28),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$_pendingRefused échantillon(s) refusé(s) par le serveur',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.red.shade900,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Consultez le motif, corrigez puis renvoyez.',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: Colors.red.shade900.withValues(alpha: 0.8),

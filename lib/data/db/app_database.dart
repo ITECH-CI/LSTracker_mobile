@@ -16,7 +16,12 @@ class AppDatabase {
   //   - idx_sample_lastupdated_at    : ORDER BY lastupdated_at ASC pour les dirty
   //   - idx_sample_external_id       : lookup au pull (upsertFromServer, très fréquent)
   //   - idx_sample_dirty_lastupdated : composite pour les push (dirty=1 + tri temporel)
-  static const _dbVersion = 6;
+  //
+  // v7: table referential_item (natures du bilan et du prélèvement reçues
+  //   de meta/full, gardées pour le hors-ligne) ; metadata_version.version
+  //   passe en TEXT (chaîne opaque envoyée par le serveur) ; colonnes
+  //   sync_refusal_* (refus d'un échantillon par le serveur au push).
+  static const _dbVersion = 7;
 
   static final AppDatabase instance = AppDatabase._internal();
   AppDatabase._internal();
@@ -67,48 +72,62 @@ class AppDatabase {
       onCreate: (db, version) async {
         await _createSchema(db);
       },
-      onUpgrade: (db, oldV, newV) async {
-        if (oldV < 2) {
-          await _createMetadataTables(db);
-        }
-        if (oldV < 3) {
-          // v3: ajoute la table circuit_site et hydrate depuis site.circuit_id si présent
-          await _createCircuitSiteTable(db);
-          // Hydratation initiale depuis l'ancien lien 1-N (si existait)
-          // (ignore les doublons et les NULL)
-          await db.execute('''
+      onUpgrade: _upgrade,
+    );
+  }
+
+  /// Montées de version successives du schéma local.
+  Future<void> _upgrade(Database db, int oldV, int newV) async {
+    if (oldV < 2) {
+      await _createMetadataTables(db);
+    }
+    if (oldV < 3) {
+      // v3: ajoute la table circuit_site et hydrate depuis site.circuit_id si présent
+      await _createCircuitSiteTable(db);
+      // Hydratation initiale depuis l'ancien lien 1-N (si existait)
+      // (ignore les doublons et les NULL)
+      await db.execute('''
 INSERT OR IGNORE INTO circuit_site (circuit_id, site_id)
 SELECT circuit_id, id FROM site WHERE circuit_id IS NOT NULL;
 ''');
-        }
-        if (oldV < 4) {
-          // v4: colonnes de robustesse sync sur la table sample.
-          await _addSyncRobustnessColumns(db);
-        }
-        if (oldV < 5) {
-          // v5: index de perf manquants pour grosses bases.
-          await _addPerformanceIndexes(db);
-        }
-        if (oldV < 6) {
-          // v6: lab.selectable — la table contient tous les labos (affichage
-          // des noms), seuls les sélectionnables sont proposés à la saisie.
-          await _addLabSelectableColumn(db);
-        }
-      },
-    );
+    }
+    if (oldV < 4) {
+      // v4: colonnes de robustesse sync sur la table sample.
+      await _addSyncRobustnessColumns(db);
+    }
+    if (oldV < 5) {
+      // v5: index de perf manquants pour grosses bases.
+      await _addPerformanceIndexes(db);
+    }
+    if (oldV < 6) {
+      // v6: lab.selectable — la table contient tous les labos (affichage
+      // des noms), seuls les sélectionnables sont proposés à la saisie.
+      await _addLabSelectableColumn(db);
+    }
+    if (oldV < 7) {
+      await _createReferentialTable(db);
+      await _metadataVersionAsText(db);
+      await _addSyncRefusalColumns(db);
+    }
   }
+
+  /// **Pour les tests uniquement.** Applique les montées de version de
+  /// [oldV] à [newV] sur [db].
+  @visibleForTesting
+  Future<void> upgradeForTesting(Database db, int oldV, int newV) =>
+      _upgrade(db, oldV, newV);
 
   Future<void> _createSchema(Database db) async {
     await db.execute('''
 CREATE TABLE metadata_version (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  version INTEGER NOT NULL,
+  version TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
 ''');
     await db.insert('metadata_version', {
       'id': 1,
-      'version': 0,
+      'version': '',
       'updated_at': DateTime.now().toIso8601String(),
     });
 
@@ -172,6 +191,7 @@ CREATE TABLE sample (
 
     // v4 columns also created on fresh installs
     await _addSyncRobustnessColumns(db);
+    await _addSyncRefusalColumns(db);
     // v5 indexes also created on fresh installs
     await _addPerformanceIndexes(db);
   }
@@ -212,6 +232,25 @@ CREATE TABLE sample (
   /// v4: adds sync-robustness columns to the {@code sample} table.
   /// Safe to call on a fresh DB (uses IF NOT EXISTS via best-effort checks)
   /// or as an upgrade step from v3.
+  /// v7: refus d'un échantillon par le serveur au push (liste `rejected`).
+  ///   - sync_refusal_code    : TRANSITION_NOT_ALLOWED, DATE_OUT_OF_WINDOW…
+  ///   - sync_refusal_message : message du serveur, affiché tel quel
+  ///   - sync_refused_at      : lastupdated_at au moment du refus ; tant
+  ///     qu'il est inchangé, l'échantillon n'est pas renvoyé automatiquement
+  Future<void> _addSyncRefusalColumns(Database db) async {
+    final rows = await db.rawQuery('PRAGMA table_info(sample)');
+    final existing = {for (final r in rows) r['name']};
+    for (final c in [
+      'sync_refusal_code',
+      'sync_refusal_message',
+      'sync_refused_at',
+    ]) {
+      if (!existing.contains(c)) {
+        await db.execute('ALTER TABLE sample ADD COLUMN $c TEXT');
+      }
+    }
+  }
+
   Future<void> _addSyncRobustnessColumns(Database db) async {
     // SQLite < 3.35 does not support ADD COLUMN IF NOT EXISTS, so we probe
     // the schema and add what is missing.
@@ -224,7 +263,9 @@ CREATE TABLE sample (
 
     Future<void> addIfMissing(String column, String typeAndDefault) async {
       if (!existing.contains(column)) {
-        await db.execute('ALTER TABLE sample ADD COLUMN $column $typeAndDefault');
+        await db.execute(
+          'ALTER TABLE sample ADD COLUMN $column $typeAndDefault',
+        );
       }
     }
 
@@ -273,6 +314,7 @@ CREATE TABLE IF NOT EXISTS rejection_type (
 ''');
 
     await _createCircuitSiteTable(db);
+    await _createReferentialTable(db);
 
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_site_circuit ON site(circuit_id);',
@@ -280,6 +322,43 @@ CREATE TABLE IF NOT EXISTS rejection_type (
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_lab_type ON lab(lab_type);',
     );
+  }
+
+  /// v7: la version des métadonnées est une chaîne opaque. En colonne
+  /// INTEGER, SQLite convertirait une version d'allure numérique (« 0012 »).
+  Future<void> _metadataVersionAsText(Database db) async {
+    await db.execute('''
+CREATE TABLE metadata_version_v7 (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  version TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+''');
+    await db.execute('''
+INSERT INTO metadata_version_v7 (id, version, updated_at)
+SELECT id, CAST(version AS TEXT), updated_at FROM metadata_version;
+''');
+    await db.execute('DROP TABLE metadata_version');
+    await db.execute(
+      'ALTER TABLE metadata_version_v7 RENAME TO metadata_version',
+    );
+  }
+
+  /// v7: référentiels reçus de meta/full (`kind` : sample_type,
+  /// sample_nature). Les éléments désactivés sont gardés pour l'affichage
+  /// des échantillons existants.
+  Future<void> _createReferentialTable(Database db) async {
+    await db.execute('''
+CREATE TABLE IF NOT EXISTS referential_item (
+  kind TEXT NOT NULL,
+  id INTEGER,
+  code TEXT NOT NULL,
+  label TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER,
+  PRIMARY KEY (kind, code)
+);
+''');
   }
 
   Future<void> _createCircuitSiteTable(Database db) async {
@@ -306,7 +385,7 @@ Future<void> ensureMetadataSchema() async {
   if (cur.isEmpty) {
     await db.insert('metadata_version', {
       'id': 1,
-      'version': 0,
+      'version': '',
       'updated_at': DateTime.now().toIso8601String(),
     });
   }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/app_nav.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
 import 'package:lstracker/data/models/sample.dart';
 import 'package:lstracker/data/services/log_service.dart';
@@ -109,20 +110,26 @@ class _GlobalBottomNavState extends State<GlobalBottomNav> {
     return idx >= 0 ? idx : 0;
   }
 
+  /// Onglet de l'écran affiché : rien. Autre onglet : retour à son écran
+  /// s'il est déjà dans la pile, sinon ouverture, sans doublon.
   void _onTap(BuildContext context, BottomTab tab) {
+    if (tab == widget.current) return;
     switch (tab) {
       case BottomTab.dashboard:
-        Navigator.of(context).pushNamedAndRemoveUntil(
+        AppNav.goTo(
+          context,
           '/dashboard',
-          (route) => false,
           arguments: {'role': widget.userRole},
+          anyArguments: true,
+          clearStack: true,
         );
         break;
       case BottomTab.collect:
-        Navigator.of(context).pushNamed(CollectContextScreen.route);
+        AppNav.goTo(context, CollectContextScreen.route);
         break;
       case BottomTab.accept:
-        Navigator.of(context).pushNamed(
+        AppNav.goTo(
+          context,
           SampleTypesScreen.route,
           arguments: {
             'statuses': [
@@ -136,7 +143,7 @@ class _GlobalBottomNavState extends State<GlobalBottomNav> {
         );
         break;
       case BottomTab.sync:
-        Navigator.of(context).pushNamed(SyncScreen.route).then((_) => _refresh());
+        AppNav.goTo(context, SyncScreen.route).then((_) => _refresh());
         break;
     }
   }

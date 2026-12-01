@@ -54,7 +54,7 @@ void main() {
       await tearDownTestDb();
     });
 
-    Future<int> insert(String uuid, {String? delivered}) {
+    Future<int> insert(String uuid, {String? delivered, String? accepted}) {
       return dao.insertSample(Sample(
         uuid: uuid,
         sampleType: 'CV',
@@ -63,9 +63,23 @@ void main() {
         collectionDate: '2026-05-21T10:00',
         pickupDate: '2026-05-21 10:30',
         deliveredDate: delivered,
+        acceptedDate: accepted,
         dirty: 1,
       ));
     }
+
+    test('réalisation en lot avant l\'acceptation la plus récente : refusée',
+        () async {
+      final a = await insert('a', accepted: '2026-05-22T09:00');
+      final b = await insert('b', accepted: '2026-05-23T09:00');
+      final err = await dao.stepDateError(DateTime(2026, 5, 22, 12), [a, b],
+          after: ['collection_date', 'accepted_date']);
+      expect(err, contains("à l'acceptation"));
+      expect(err, contains('23/05/2026'));
+      final ok = await dao.stepDateError(DateTime(2026, 5, 23, 12), [a, b],
+          after: ['collection_date', 'accepted_date']);
+      expect(ok, isNull);
+    });
 
     test('dépôt après l\'enlèvement : valide', () async {
       final id = await insert('a');

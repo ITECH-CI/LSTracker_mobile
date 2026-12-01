@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/models/sample.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
+import 'package:lstracker/utils/entry_window.dart';
+import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/form_section.dart';
@@ -35,6 +39,9 @@ class _SampleRejectScreenState extends State<SampleRejectScreen> {
 
   DateTime _date = DateTime.now();
   TimeOfDay _time = TimeOfDay.now();
+
+  // Rappel en lecture seule des échantillons sélectionnés.
+  List<Sample> _recap = const [];
 
   @override
   void dispose() {
@@ -73,9 +80,11 @@ class _SampleRejectScreenState extends State<SampleRejectScreen> {
     try {
       final db = await AppDatabase.instance.database;
       final rt = await db.query('rejection_type', orderBy: 'name ASC');
+      final recap = await SampleRecapPanel.load(_ids);
       if (!mounted) return;
       setState(() {
         _rejectionTypes = rt;
+        _recap = recap;
         if (rt.isNotEmpty) {
           _rejectionTypeId =
               (rt.first['id'] as int?) ?? (rt.first['id'] as num?)?.toInt();
@@ -99,13 +108,15 @@ class _SampleRejectScreenState extends State<SampleRejectScreen> {
       .toList();
 
   Future<void> _pickDate() async {
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final d = await showDatePicker(
       context: context,
-      // Pas de date future ; une valeur enregistrée hors borne est ramenée
-      // à aujourd'hui (sinon showDatePicker lève une assertion).
-      initialDate: _date.isAfter(DateTime.now()) ? DateTime.now() : _date,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      // Fenêtre de saisie : les jours hors plage sont grisés ; une valeur
+      // enregistrée hors fenêtre est ramenée dedans.
+      initialDate: EntryWindow.clampInitial(_date),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (d != null) {
       setState(() {
@@ -187,6 +198,12 @@ class _SampleRejectScreenState extends State<SampleRejectScreen> {
     final count = _ids.length;
     // Rôle préchargé via AuthUtils.prime() au boot, lookup synchrone.
     final userRole = AuthUtils.roleOrNull() ?? 'ADMIN';
+    if (!AuthUtils.canDoLabTasks(userRole)) {
+      return const ReservedActionScreen(
+        title: 'Rejeter',
+        message: ReservedActionScreen.labOnly,
+      );
+    }
     return Scaffold(
           appBar: AppBar(title: Text('Rejeter ($count sélection(s))')),
           bottomNavigationBar: GlobalBottomNav(
@@ -242,6 +259,14 @@ class _SampleRejectScreenState extends State<SampleRejectScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
+
+                      SampleRecapPanel(
+                        samples: _recap,
+                        fields: (s) => [
+                          RecapField.prelevement(s),
+                          RecapField.collecte(s),
+                        ],
+                      ),
 
                       // ===== Motif =====
                       FormSection(

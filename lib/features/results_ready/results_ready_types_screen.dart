@@ -19,7 +19,7 @@ class _ResultsReadyTypesScreenState extends State<ResultsReadyTypesScreen> {
   bool _loading = true;
   String? _error;
 
-  late int _labId;
+  int? _labId;
   late String _labName;
 
   // [{sample_type, total}]
@@ -35,7 +35,7 @@ class _ResultsReadyTypesScreenState extends State<ResultsReadyTypesScreen> {
 
     final args =
         ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-    _labId = (args?['labId'] as int?) ?? 0;
+    _labId = args?['labId'] as int?;
     _labName = (args?['labName'] as String?) ?? 'Labo';
     _load();
   }
