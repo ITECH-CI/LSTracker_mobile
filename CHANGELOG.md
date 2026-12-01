@@ -1,60 +1,77 @@
 # Changelog — LSTracker Mobile
 
-## 2.2.4 (build 11) — 2026-12-01
+## 2.2.4+11 (2026-12-01)
 
-### Rôles
+Version à installer avec le serveur web 2.2.4. Avec un serveur plus ancien,
+les listes et la fenêtre de saisie précédentes s’appliquent.
 
-- Accepter, Rejeter, Résultat prêt et Analyses échouées sont réservés au
-  biologiste et à l’administrateur : le convoyeur ne les voit plus. Il garde
-  « Modifier le dépôt » tant que le laboratoire n’a pas reçu l’échantillon.
+### Corrections
 
-### Tableaux de bord
-
-- Chaque liste ouverte depuis une carte reprend le total de la carte.
-  Les résultats récupérés sans site et les résultats prêts sans laboratoire
-  apparaissent sur une ligne « Site non renseigné » ou « Labo non
+- Tableaux de bord : chaque liste ouverte depuis une carte reprend le total
+  de la carte. Les résultats récupérés sans site et les résultats prêts sans
+  laboratoire apparaissent sur une ligne « Site non renseigné » ou « Labo non
   renseigné ». Un type d’échantillon vide compte dans « Autre » et un type
-  hors de la liste usuelle a sa propre ligne.
-- Le nom du site manquant est repris du référentiel local des sites.
-
-### Dates
-
-- Les calendriers des dates d’étape ne proposent que les N derniers jours
-  (N reçu du serveur, 30 par défaut), les autres jours étant grisés. Un
-  échantillon saisi il y a plus longtemps reste modifiable et s’envoie
-  normalement.
-- La date de prélèvement se choisit du 1er janvier 2024 au jour de la
-  collecte. Un prélèvement antérieur de plus de 60 jours à la collecte
-  affiche « Prélèvement ancien, vérifiez la date. » sans bloquer.
-
-### Écrans de saisie
-
-- Dépôt au laboratoire, récupération et dépôt des résultats rappellent,
-  grisés, le kilométrage d’arrivée sur site, la date de prélèvement et la
-  date de collecte. Les indications de kilométrage passent en orange.
-- Récupération des résultats : « Doit être ≥ X km », X étant le dernier
-  relevé connu du convoyeur sur le téléphone.
-- Les cartes des résultats récupérés indiquent le site de collecte.
-- La liste des échantillons indique la date de collecte ; l’acceptation et
-  le rejet rappellent les dates de prélèvement et de collecte.
-- Résultat prêt, seul ou en lot : date d’acceptation rappelée, puis date et
-  heure de réalisation et de validation, qui ne peuvent précéder
-  l’acceptation.
-
-### Référentiels
-
-- « Nature du bilan demandé » et « Nature du prélèvement » viennent du
-  serveur et restent disponibles hors ligne. Seuls les éléments actifs sont
-  proposés ; la valeur d’un échantillon existant reste affichée. Sans
-  référentiel reçu, les listes précédentes s’appliquent.
-
-### Synchronisation
-
-- Un échantillon refusé par le serveur est signalé sur l’écran
-  Synchronisation et sur sa fiche, avec le message du serveur. Il repart
-  après correction ou sur « Renvoyer ».
+  hors de la liste usuelle a sa propre ligne. Le nom du site manquant est
+  repris du référentiel local des sites.
+- Navigation : un onglet de la barre du bas ou l’action Sync ne rouvre plus
+  l’écran déjà affiché et revient à un écran déjà ouvert au lieu d’en
+  empiler un nouveau. Les écrans ouverts depuis les tableaux de bord ne
+  s’ouvrent plus deux fois.
+- Connexion : sur un refus, le message du serveur s’affiche (tentatives
+  restantes en orange, compte bloqué en rouge) ; sans message, le texte
+  générique.
 - La version des métadonnées envoyée par le serveur est gardée telle quelle.
-- Base locale v7 : référentiels et suivi des refus.
+
+### Évolutions
+
+- Rôles : Accepter, Rejeter, Résultat prêt et Analyses échouées sont
+  réservés au biologiste et à l’administrateur ; le convoyeur ne les voit
+  plus. Il garde « Modifier le dépôt » tant que le laboratoire n’a pas reçu
+  l’échantillon.
+- Nature du prélèvement visible à chaque étape : la ligne « Prélèvement »
+  des listes (échantillons, résultats prêts, résultats récupérés) et du
+  récapitulatif reste affichée ; sans nature, « Nature non renseignée »,
+  grisé en italique. Le récapitulatif donne aussi le type de bilan et
+  s’affiche sur Résultat prêt, Analyses échouées et Modifier le dépôt ; la
+  fiche, la résolution des conflits et la liste des refus montrent la
+  nature.
+- Référentiels : « Nature du bilan demandé » et « Nature du prélèvement »
+  viennent du serveur et restent disponibles hors ligne. Seuls les éléments
+  actifs sont proposés ; la valeur d’un échantillon existant reste affichée.
+- Dates : les calendriers des dates d’étape ne proposent que les N derniers
+  jours (N reçu du serveur, 30 par défaut), les autres jours étant grisés.
+  Un échantillon saisi il y a plus longtemps reste modifiable et s’envoie
+  normalement. La date de prélèvement se choisit du 1er janvier 2024 au jour
+  de la collecte ; un prélèvement antérieur de plus de 60 jours à la
+  collecte affiche « Prélèvement ancien, vérifiez la date. » sans bloquer.
+- Écrans de saisie : dépôt au laboratoire, récupération et dépôt des
+  résultats rappellent, grisés, le kilométrage d’arrivée sur site, la date
+  de prélèvement et la date de collecte ; les indications de kilométrage
+  passent en orange. Récupération des résultats : « Doit être ≥ X km », X
+  étant le dernier relevé connu du convoyeur sur le téléphone. Les cartes
+  des résultats récupérés indiquent le site de collecte. La liste des
+  échantillons indique la date de collecte ; l’acceptation et le rejet
+  rappellent les dates de prélèvement et de collecte. Résultat prêt, seul ou
+  en lot : date d’acceptation rappelée, puis date et heure de réalisation et
+  de validation, qui ne peuvent précéder l’acceptation.
+- Synchronisation : un échantillon refusé par le serveur est signalé sur
+  l’écran Synchronisation et sur sa fiche, avec le message du serveur. Il
+  repart après correction ou sur « Renvoyer ».
+- Écran « À propos » (menu du compte et écran de connexion) : version,
+  environnement, serveur, identifiant de connexion et rôle, dernière
+  synchronisation, échantillons en attente et refusés, version des
+  métadonnées, système et téléphone. « Copier les informations » les
+  transmet au support, sans jeton, mot de passe, donnée patient ni
+  identifiant interne du compte.
+
+### Exploitation
+
+- Base locale v7 (référentiels, suivi des refus, version des métadonnées en
+  texte), migrée automatiquement à l’ouverture.
+- Les natures et la fenêtre de saisie s’appliquent après un rechargement des
+  métadonnées : connexion ou écran Synchronisation.
+- Dépendances ajoutées : `package_info_plus`, `device_info_plus`.
+- Vérifier la version installée dans « À propos » : « 2.2.4 (build 11) ».
 
 ## 2.2.3 (build 10) — 2026-11-25
 
