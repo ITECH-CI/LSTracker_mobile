@@ -6,6 +6,7 @@ import 'package:lstracker/widgets/global_bottom_nav.dart';
 import 'package:lstracker/widgets/sample_list_item.dart';
 import 'package:lstracker/widgets/skeleton.dart';
 
+import '../../data/db/app_database.dart';
 import '../../data/db/sample_dao.dart';
 import '../../data/models/sample.dart';
 import 'results_deposit_form_screen.dart';
@@ -33,6 +34,8 @@ class _ResultsCollectedListScreenState
 
   final _searchCtl = TextEditingController();
   List<Sample> _items = const [];
+  // Noms des sites du référentiel local, si l'échantillon n'en porte pas.
+  Map<int, String> _siteNames = const {};
   final Set<int> _selected = {};
 
   // Pagination (cf. SampleListScreen).
@@ -80,6 +83,15 @@ class _ResultsCollectedListScreenState
   }
 
   Future<void> _load() async {
+    if (_siteNames.isEmpty) {
+      final db = await AppDatabase.instance.database;
+      final rows = await db.query('site', columns: ['id', 'name']);
+      _siteNames = {
+        for (final r in rows)
+          if (r['id'] != null) (r['id'] as num).toInt(): '${r['name'] ?? ''}',
+      };
+      if (!mounted) return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -270,6 +282,14 @@ class _ResultsCollectedListScreenState
                           ? CustomDateUtils.toHumanReadable(s.collectionDate)
                           : null;
                       final lines = <SampleInfoLine>[
+                        SampleInfoLine(
+                          Icons.place_outlined,
+                          SampleListItem.siteText(
+                            s.fromSiteName,
+                            s.fromSiteId,
+                            _siteNames,
+                          ),
+                        ),
                         if ((s.patientIdentifier ?? '').isNotEmpty)
                           SampleInfoLine(Icons.person_outline,
                               'Patient: ${s.patientIdentifier}'),

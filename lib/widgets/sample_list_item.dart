@@ -84,6 +84,19 @@ class SampleListItem extends StatelessWidget {
     return null;
   }
 
+  /// Ligne « Site de collecte: … » : le nom porté par l'échantillon, sinon
+  /// celui du référentiel local [siteNames] pour son identifiant.
+  static String siteText(
+    String? siteName,
+    int? siteId,
+    Map<int, String> siteNames,
+  ) {
+    final own = siteName?.trim() ?? '';
+    final ref = siteId == null ? '' : (siteNames[siteId]?.trim() ?? '');
+    final name = own.isNotEmpty ? own : ref;
+    return 'Site de collecte: ${name.isEmpty ? 'Non renseigné' : name}';
+  }
+
   Widget _badge() {
     final type = (sampleType?.trim().isNotEmpty == true)
         ? sampleType!.trim()
