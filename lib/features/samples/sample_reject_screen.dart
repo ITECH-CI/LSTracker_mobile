@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/models/sample.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
 import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
@@ -38,6 +40,9 @@ class _SampleRejectScreenState extends State<SampleRejectScreen> {
   DateTime _date = DateTime.now();
   TimeOfDay _time = TimeOfDay.now();
 
+  // Rappel en lecture seule des échantillons sélectionnés.
+  List<Sample> _recap = const [];
+
   @override
   void dispose() {
     _commentCtl.dispose();
@@ -75,9 +80,11 @@ class _SampleRejectScreenState extends State<SampleRejectScreen> {
     try {
       final db = await AppDatabase.instance.database;
       final rt = await db.query('rejection_type', orderBy: 'name ASC');
+      final recap = await SampleRecapPanel.load(_ids);
       if (!mounted) return;
       setState(() {
         _rejectionTypes = rt;
+        _recap = recap;
         if (rt.isNotEmpty) {
           _rejectionTypeId =
               (rt.first['id'] as int?) ?? (rt.first['id'] as num?)?.toInt();
@@ -252,6 +259,14 @@ class _SampleRejectScreenState extends State<SampleRejectScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
+
+                      SampleRecapPanel(
+                        samples: _recap,
+                        fields: (s) => [
+                          RecapField.prelevement(s),
+                          RecapField.collecte(s),
+                        ],
+                      ),
 
                       // ===== Motif =====
                       FormSection(

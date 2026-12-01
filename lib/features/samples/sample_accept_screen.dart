@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
 import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
@@ -215,6 +216,14 @@ class _SampleAcceptScreenState extends State<SampleAcceptScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      SampleRecapPanel(
+                        samples: [if (_sample != null) _sample!],
+                        fields: (s) => [
+                          RecapField.prelevement(s),
+                          RecapField.collecte(s),
+                        ],
+                      ),
+
                       // ===== Échantillon (lecture seule) =====
                       FormSection(
                         title: 'Échantillon',

@@ -426,6 +426,11 @@ class _SampleListScreenState extends State<SampleListScreen> {
       if (prelevement != null)
         SampleInfoLine(Icons.water_drop_outlined, prelevement,
             color: SampleListItem.typeColor(s.sampleType)),
+      if (CustomDateUtils.toHumanReadable(s.pickupDate) != null)
+        SampleInfoLine(
+          Icons.local_shipping_outlined,
+          'Collecte le ${CustomDateUtils.toHumanReadable(s.pickupDate)}',
+        ),
       if (labName != null)
         SampleInfoLine(Icons.local_hospital_outlined, 'Labo: $labName'),
       if (s.fromSiteName?.isNotEmpty == true)
