@@ -412,7 +412,6 @@ class _SampleListScreenState extends State<SampleListScreen> {
     final dateTxt = s.collectionDate?.isNotEmpty == true
         ? CustomDateUtils.toHumanReadable(s.collectionDate)
         : null;
-    final prelevement = SampleListItem.prelevementText(s.sampleNature, dateTxt);
     final labName = s.destinationLabId != null
         ? (labNames[s.destinationLabId!] ?? '#${s.destinationLabId}')
         : null;
@@ -423,9 +422,8 @@ class _SampleListScreenState extends State<SampleListScreen> {
     final lines = <SampleInfoLine>[
       if (s.patientIdentifier?.isNotEmpty == true)
         SampleInfoLine(Icons.person_outline, 'Patient: ${s.patientIdentifier}'),
-      if (prelevement != null)
-        SampleInfoLine(Icons.water_drop_outlined, prelevement,
-            color: SampleListItem.typeColor(s.sampleType)),
+      SampleListItem.prelevementLine(s.sampleNature, dateTxt,
+          color: SampleListItem.typeColor(s.sampleType)),
       if (CustomDateUtils.toHumanReadable(s.pickupDate) != null)
         SampleInfoLine(
           Icons.local_shipping_outlined,

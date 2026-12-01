@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/sample_list_item.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/widgets/sync_refusal_banner.dart';
 import 'package:lstracker/utils/auth_utils.dart';
@@ -138,6 +139,19 @@ class _SampleDetailScreenState extends State<SampleDetailScreen> {
     );
   }
 
+  /// Nature du prélèvement, ou « Nature non renseignée » grisé en italique.
+  static Widget _natureLabel(String? nature) {
+    final n = nature?.trim() ?? '';
+    if (n.isNotEmpty) return Text(n);
+    return Text(
+      SampleListItem.natureMissing,
+      style: TextStyle(
+        color: Colors.grey.shade600,
+        fontStyle: FontStyle.italic,
+      ),
+    );
+  }
+
   Widget _kv(String label, String? value, {IconData? icon}) {
     final v = (value == null || value.isEmpty) ? 'Non renseigné' : value;
     return ListTile(
@@ -250,6 +264,18 @@ class _SampleDetailScreenState extends State<SampleDetailScreen> {
                                                 label: Text(
                                                   _sample!.sampleType ??
                                                       'Type : Non renseigné',
+                                                ),
+                                              ),
+                                              Chip(
+                                                key: const ValueKey(
+                                                  'detail-nature',
+                                                ),
+                                                avatar: const Icon(
+                                                  Icons.water_drop_outlined,
+                                                  size: 18,
+                                                ),
+                                                label: _natureLabel(
+                                                  _sample!.sampleNature,
                                                 ),
                                               ),
                                               Chip(

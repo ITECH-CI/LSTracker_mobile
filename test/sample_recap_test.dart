@@ -39,7 +39,7 @@ void main() {
     expect(find.text('Informations enregistrées'), findsOneWidget);
     expect(_rich('Kilométrage d’arrivée sur site : 1234 km'), findsOneWidget);
     expect(
-      _rich('Prélèvement : SANG TOTAL le 01/11/2026 à 10:00'),
+      _rich('Prélèvement : CV · SANG TOTAL le 01/11/2026 à 10:00'),
       findsOneWidget,
     );
     expect(_rich('Collecte : 02/11/2026 à 08:30'), findsOneWidget);

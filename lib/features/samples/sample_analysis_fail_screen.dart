@@ -1,5 +1,7 @@
 // lib/features/samples/sample_analysis_fail_screen.dart
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/models/sample.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
 import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/reserved_action.dart';
@@ -20,6 +22,9 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
   bool _bootstrapped = false;
   bool _saving = false;
   late final List<int> _ids;
+
+  // Rappel en lecture seule des échantillons sélectionnés.
+  List<Sample> _recap = const [];
 
   final _dateCtl = TextEditingController();
   final _timeCtl = TextEditingController();
@@ -91,7 +96,13 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
     _ids =
         (args?['ids'] as List?)?.map((e) => (e as num).toInt()).toList() ??
         const [];
-    if (_ids.isEmpty) Navigator.pop(context);
+    if (_ids.isEmpty) {
+      Navigator.pop(context);
+      return;
+    }
+    SampleRecapPanel.load(_ids).then((r) {
+      if (mounted) setState(() => _recap = r);
+    });
   }
 
   Future<void> _save() async {
@@ -155,6 +166,13 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          SampleRecapPanel(
+            samples: _recap,
+            fields: (s) => [
+              RecapField.prelevement(s),
+              RecapField.acceptation(s),
+            ],
+          ),
           Text(
             'Date / Heure de réalisation (optionnel)',
             style: Theme.of(context).textTheme.titleSmall,

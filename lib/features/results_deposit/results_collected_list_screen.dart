@@ -293,14 +293,9 @@ class _ResultsCollectedListScreenState
                         if ((s.patientIdentifier ?? '').isNotEmpty)
                           SampleInfoLine(Icons.person_outline,
                               'Patient: ${s.patientIdentifier}'),
-                        if (SampleListItem.prelevementText(
-                                s.sampleNature, dateTxt) !=
-                            null)
-                          SampleInfoLine(
-                              Icons.water_drop_outlined,
-                              SampleListItem.prelevementText(
-                                  s.sampleNature, dateTxt)!,
-                              color: SampleListItem.typeColor(s.sampleType)),
+                        SampleListItem.prelevementLine(
+                            s.sampleNature, dateTxt,
+                            color: SampleListItem.typeColor(s.sampleType)),
                         if ((s.labNumber ?? '').isNotEmpty)
                           SampleInfoLine(Icons.tag, 'N° Labo: ${s.labNumber}'),
                         if ((s.analysisReleasedDate ?? '').isNotEmpty)

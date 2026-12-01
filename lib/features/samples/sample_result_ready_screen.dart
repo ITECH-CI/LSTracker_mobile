@@ -471,10 +471,14 @@ class _SampleResultReadyScreenState extends State<SampleResultReadyScreen> {
                   _isBatch ? _batchHeader() : _singleHeader(_samples.first),
                   const SizedBox(height: 12),
 
-                  // Date d'acceptation, rappelée en lecture seule.
+                  // Prélèvement (type et nature) et date d'acceptation,
+                  // rappelés en lecture seule.
                   SampleRecapPanel(
                     samples: _samples,
-                    fields: (s) => [RecapField.acceptation(s)],
+                    fields: (s) => [
+                      RecapField.prelevement(s),
+                      RecapField.acceptation(s),
+                    ],
                   ),
 
                   // Réalisation de l'analyse

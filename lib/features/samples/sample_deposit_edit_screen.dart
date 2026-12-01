@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
 import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/features/samples/sample_list_actions.dart';
 import 'package:lstracker/widgets/reserved_action.dart';
@@ -252,6 +253,14 @@ class _SampleDepositEditScreenState extends State<SampleDepositEditScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      SampleRecapPanel(
+                        samples: [if (_sample != null) _sample!],
+                        fields: (s) => [
+                          RecapField.kmArrival(s),
+                          RecapField.prelevement(s),
+                          RecapField.collecte(s),
+                        ],
+                      ),
                       DropdownButtonFormField<int>(
                         value: _labId,
                         isExpanded: true,

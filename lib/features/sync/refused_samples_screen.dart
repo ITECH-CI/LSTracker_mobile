@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/sample_list_item.dart';
 import 'package:lstracker/utils/app_nav.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
 import 'package:lstracker/data/models/sample.dart';
@@ -89,7 +90,27 @@ class _RefusedSamplesScreenState extends State<RefusedSamplesScreen> {
                           name,
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
-                        subtitle: Text(SampleStatus.label(s.sampleStatus)),
+                        subtitle: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: '${SampleStatus.label(s.sampleStatus)} · ',
+                              ),
+                              for (final p in SampleListItem.prelevementParts(
+                                type: s.sampleType,
+                                nature: s.sampleNature,
+                              ))
+                                TextSpan(
+                                  text: p.text,
+                                  style: p.muted
+                                      ? const TextStyle(
+                                          fontStyle: FontStyle.italic,
+                                        )
+                                      : null,
+                                ),
+                            ],
+                          ),
+                        ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _open(s),
                       ),

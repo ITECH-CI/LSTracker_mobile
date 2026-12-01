@@ -9,7 +9,15 @@ class RecapField {
   final IconData icon;
   final String label;
   final String? value;
-  const RecapField(this.icon, this.label, this.value);
+
+  /// Valeur en plusieurs morceaux, dont certains grisés ; [value] en est la
+  /// concaténation.
+  final List<TextPart>? parts;
+
+  const RecapField(this.icon, this.label, this.value) : parts = null;
+
+  RecapField.parts(this.icon, this.label, List<TextPart> this.parts)
+    : value = parts.map((p) => p.text).join();
 
   /// Kilométrage relevé à l'arrivée sur le site de collecte.
   static RecapField kmArrival(Sample s) => RecapField(
@@ -18,13 +26,15 @@ class RecapField {
     s.startMileage == null ? null : '${s.startMileage} km',
   );
 
-  /// « SANG TOTAL le 01/11/2026 à 10:00 » (modèle de la liste des résultats).
-  static RecapField prelevement(Sample s) => RecapField(
+  /// « CV · PLASMA le 01/11/2026 à 10:00 » : type de bilan et nature du
+  /// prélèvement, toujours affichée (« Nature non renseignée » si absente).
+  static RecapField prelevement(Sample s) => RecapField.parts(
     Icons.water_drop_outlined,
     'Prélèvement',
-    _natureAndDate(
-      s.sampleNature,
-      CustomDateUtils.toHumanReadable(s.collectionDate),
+    SampleListItem.prelevementParts(
+      type: s.sampleType,
+      nature: s.sampleNature,
+      date: CustomDateUtils.toHumanReadable(s.collectionDate),
     ),
   );
 
@@ -39,12 +49,6 @@ class RecapField {
     'Acceptation',
     CustomDateUtils.toHumanReadable(s.acceptedDate),
   );
-
-  static String? _natureAndDate(String? nature, String? date) {
-    final t = SampleListItem.prelevementText(nature, date);
-    // « Prélèvement: X le Y » → « X le Y » (le libellé est déjà affiché).
-    return t?.replaceFirst(RegExp(r'^Prélèvement:?\s*'), '');
-  }
 }
 
 /// Rappel, grisé et en lecture seule, des informations déjà enregistrées
@@ -165,12 +169,30 @@ class SampleRecapPanel extends StatelessWidget {
                       TextSpan(
                         children: [
                           TextSpan(text: '${f.label} : '),
-                          TextSpan(
-                            text: (f.value == null || f.value!.trim().isEmpty)
-                                ? 'Non renseigné'
-                                : f.value,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
+                          if (f.parts != null)
+                            for (final p in f.parts!)
+                              TextSpan(
+                                text: p.text,
+                                style: p.muted
+                                    ? TextStyle(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.outline,
+                                        fontStyle: FontStyle.italic,
+                                      )
+                                    : const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                              )
+                          else
+                            TextSpan(
+                              text: (f.value == null || f.value!.trim().isEmpty)
+                                  ? 'Non renseigné'
+                                  : f.value,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                         ],
                       ),
                       style: TextStyle(fontSize: 13, color: muted),
