@@ -27,9 +27,9 @@ class _ResultsCollectedListScreenState
   bool _loading = true;
   String? _error;
 
-  late int _siteId;
+  late String _siteKey;
+  int? _siteId;
   late String _siteLabel;
-  late String _siteName;
 
   final _searchCtl = TextEditingController();
   List<Sample> _items = const [];
@@ -73,8 +73,8 @@ class _ResultsCollectedListScreenState
 
     final args =
         ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-    _siteId = (args?['siteId'] as int?) ?? 0;
-    _siteName = (args?['siteName'] as String?) ?? '';
+    _siteKey = (args?['siteKey'] as String?) ?? '';
+    _siteId = args?['siteId'] as int?;
     _siteLabel = (args?['siteLabel'] as String?) ?? 'Site';
     _load();
   }
@@ -89,8 +89,7 @@ class _ResultsCollectedListScreenState
     });
     try {
       final items = await dao.listCollectedBySite(
-        siteId: _siteId,
-        siteName: _siteName,
+        siteKey: _siteKey,
         query: _searchCtl.text.trim().isEmpty ? null : _searchCtl.text.trim(),
         limit: _pageSize,
         offset: 0,
@@ -115,8 +114,7 @@ class _ResultsCollectedListScreenState
     setState(() => _loadingMore = true);
     try {
       final next = await dao.listCollectedBySite(
-        siteId: _siteId,
-        siteName: _siteName,
+        siteKey: _siteKey,
         query: _searchCtl.text.trim().isEmpty ? null : _searchCtl.text.trim(),
         limit: _pageSize,
         offset: _offset,

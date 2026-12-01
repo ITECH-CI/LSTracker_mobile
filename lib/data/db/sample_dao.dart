@@ -383,22 +383,42 @@ class SampleDao {
   }
 }
 
+/// Clé de regroupement par type : un type vide compte dans « Autre ».
+/// Utilisée à la fois pour compter et pour lister, afin que la somme des
+/// lignes d'un écran égale toujours la carte qui y mène.
+const sampleTypeKeySql = "COALESCE(NULLIF(TRIM(sample_type), ''), 'Autre')";
+
+/// Clé de regroupement par site : l'identifiant du site, sinon son nom,
+/// sinon chaîne vide (« Site non renseigné »).
+const sampleSiteKeySql = '''
+CASE
+  WHEN sample.from_site_id IS NOT NULL THEN 'id:' || sample.from_site_id
+  WHEN TRIM(COALESCE(sample.from_site_name, '')) <> ''
+    THEN 'name:' || TRIM(sample.from_site_name)
+  ELSE ''
+END''';
+
 extension SampleDaoLists on SampleDao {
   /// Compte par type d’échantillon pour un statut donné
   /// Renvoie: [{ 'sample_type': 'CV', 'total': 12 }, ...] trié par type
   Future<List<Map<String, Object?>>> countsByType({
-    required String status,
+    String? status,
+    List<String>? statuses,
   }) async {
     final db = await AppDatabase.instance.database;
+    final list = (statuses != null && statuses.isNotEmpty)
+        ? statuses
+        : [status!];
+    final ph = List.filled(list.length, '?').join(', ');
     return db.rawQuery(
       '''
-      SELECT COALESCE(sample_type, 'Autre') AS sample_type, COUNT(*) AS total
+      SELECT $sampleTypeKeySql AS sample_type, COUNT(*) AS total
       FROM sample
-      WHERE sample_status = ?
-      GROUP BY sample_type
+      WHERE sample_status IN ($ph)
+      GROUP BY $sampleTypeKeySql
       ORDER BY sample_type ASC
     ''',
-      [status],
+      list,
     );
   }
 
@@ -432,7 +452,7 @@ extension SampleDaoLists on SampleDao {
     if (where.isNotEmpty) {
       where.write(' AND ');
     }
-    where.write('COALESCE(sample_type, \'Autre\') = ?');
+    where.write('$sampleTypeKeySql = ?');
     args.add(type);
 
     // Ajouter la condition de recherche si une requête est fournie
@@ -713,30 +733,31 @@ WHERE id IN ($placeholders)
 
 extension SampleDaoResultReady on SampleDao {
   /// Comptes par labo des échantillons dont le résultat est prêt.
-  /// Renvoie: [{ 'lab_id': 12, 'total': 34 }, ...]
+  /// Renvoie: [{ 'lab_id': 12, 'total': 34 }, ...] ; la ligne `lab_id`
+  /// nulle (labo non renseigné) vient en dernier.
   Future<List<Map<String, Object?>>> countsReadyByLab() async {
     final db = await AppDatabase.instance.database;
     return db.rawQuery('''
       SELECT destination_lab_id AS lab_id, COUNT(*) AS total
       FROM sample
       WHERE sample_status = 'ANALYSIS_DONE'
-        AND destination_lab_id IS NOT NULL
       GROUP BY destination_lab_id
-      ORDER BY total DESC
+      ORDER BY (destination_lab_id IS NULL), total DESC
     ''');
   }
 
   /// Comptes par type pour un labo donné (résultats prêts).
   /// Renvoie: [{ 'sample_type': 'CV', 'total': 10 }, ...]
-  Future<List<Map<String, Object?>>> countsReadyByTypeForLab(int labId) async {
+  /// [labId] nul : échantillons sans labo de destination.
+  Future<List<Map<String, Object?>>> countsReadyByTypeForLab(int? labId) async {
     final db = await AppDatabase.instance.database;
     return db.rawQuery(
       '''
-      SELECT COALESCE(sample_type, 'Autre') AS sample_type, COUNT(*) AS total
+      SELECT $sampleTypeKeySql AS sample_type, COUNT(*) AS total
       FROM sample
       WHERE sample_status = 'ANALYSIS_DONE'
-        AND destination_lab_id = ?
-      GROUP BY COALESCE(sample_type, 'Autre')
+        AND destination_lab_id IS ?
+      GROUP BY $sampleTypeKeySql
       ORDER BY sample_type ASC
     ''',
       [labId],
@@ -745,7 +766,7 @@ extension SampleDaoResultReady on SampleDao {
 
   /// Liste des échantillons RESULT_READY pour un labo + type, recherche optionnelle.
   Future<List<Sample>> listReadyByLabAndType({
-    required int labId,
+    required int? labId,
     required String type, // utiliser 'Autre' pour NULL/vides
     String? query,
     int limit = 200,
@@ -757,14 +778,9 @@ extension SampleDaoResultReady on SampleDao {
     final sb = StringBuffer()
       ..writeln('SELECT * FROM sample')
       ..writeln('WHERE sample_status = \'ANALYSIS_DONE\'')
-      ..writeln('  AND destination_lab_id = ?');
-
-    if (type == 'Autre') {
-      sb.writeln('  AND (sample_type IS NULL OR TRIM(sample_type) = \'\')');
-    } else {
-      sb.writeln('  AND COALESCE(sample_type, \'Autre\') = ?');
-      args.add(type);
-    }
+      ..writeln('  AND destination_lab_id IS ?')
+      ..writeln('  AND $sampleTypeKeySql = ?');
+    args.add(type);
 
     if (query != null && query.trim().isNotEmpty) {
       final q = '%${query.trim()}%';
@@ -916,35 +932,43 @@ extension SampleDaoUtils on SampleDao {
 
 // ===== Résultats récupérés (avant dépot sur site) =====
 extension SampleDaoResultCollectedBySite on SampleDao {
-  /// Comptes par site (from_site_id) pour les échantillons RESULT_COLLECTED
-  /// Renvoie: [{ site_id, total }]
+  /// Comptes par site pour les échantillons RESULT_COLLECTED, tous comptés.
+  /// Renvoie: [{ site_key, site_id, site_name, site_code, total }].
+  /// Le nom vient de l'échantillon, sinon du référentiel local des sites.
+  /// La ligne `site_key` vide (site non renseigné) vient en dernier.
   Future<List<Map<String, Object?>>> countsCollectedBySite() async {
     final db = await AppDatabase.instance.database;
     return db.rawQuery('''
-      SELECT COALESCE(from_site_name, 'Site Inconnu') AS site_name, COUNT(*) AS total
+      SELECT $sampleSiteKeySql AS site_key,
+             MAX(sample.from_site_id) AS site_id,
+             COALESCE(MAX(NULLIF(TRIM(sample.from_site_name), '')),
+                      MAX(site.name)) AS site_name,
+             COALESCE(MAX(NULLIF(TRIM(sample.from_site_code), '')),
+                      MAX(site.dhis_code)) AS site_code,
+             COUNT(*) AS total
       FROM sample
-      WHERE sample_status = 'RESULT_COLLECTED'
-      AND from_site_name IS NOT NULL
-      GROUP BY from_site_name
-      ORDER BY total DESC
+      LEFT JOIN site ON site.id = sample.from_site_id
+      WHERE sample.sample_status = 'RESULT_COLLECTED'
+      GROUP BY $sampleSiteKeySql
+      ORDER BY (site_key = ''), total DESC
     ''');
   }
 
   /// Liste des échantillons RESULT_COLLECTED pour un site donné (+ recherche optionnelle)
+  /// [siteKey] : la clé renvoyée par [countsCollectedBySite].
   Future<List<Sample>> listCollectedBySite({
-    int? siteId,
-    String? siteName,
+    required String siteKey,
     String? query,
     int limit = 500,
     int offset = 0,
   }) async {
     final db = await AppDatabase.instance.database;
-    final args = <Object?>[siteId, siteName];
+    final args = <Object?>[siteKey];
 
     final sb = StringBuffer()
       ..writeln('SELECT * FROM sample')
       ..writeln('WHERE sample_status = \'RESULT_COLLECTED\'')
-      ..writeln('  AND (from_site_id = ? OR from_site_name = ?)');
+      ..writeln('  AND $sampleSiteKeySql = ?');
 
     if (query != null && query.trim().isNotEmpty) {
       final q = '%${query.trim()}%';

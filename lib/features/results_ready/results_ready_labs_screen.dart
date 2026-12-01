@@ -52,7 +52,9 @@ class _ResultsReadyLabsScreenState extends State<ResultsReadyLabsScreen> {
         return {
           'lab_id': id,
           'total': total,
-          'lab_name': (id != null ? (labNames[id] ?? 'Labo #$id') : '-'),
+          'lab_name': (id != null
+              ? (labNames[id] ?? 'Labo #$id')
+              : 'Labo non renseigné'),
         };
       }).toList();
 
@@ -66,7 +68,7 @@ class _ResultsReadyLabsScreenState extends State<ResultsReadyLabsScreen> {
     }
   }
 
-  void _openTypes(int labId, String labName) {
+  void _openTypes(int? labId, String labName) {
     Navigator.of(context).pushNamed(
       ResultsReadyTypesScreen.route,
       arguments: {'labId': labId, 'labName': labName},
@@ -118,7 +120,7 @@ class _ResultsReadyLabsScreenState extends State<ResultsReadyLabsScreen> {
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (_, i) {
                       final r = _rows[i];
-                      final labId = (r['lab_id'] as int?) ?? 0;
+                      final labId = r['lab_id'] as int?;
                       final name = (r['lab_name'] ?? '-').toString();
                       final total = (r['total'] as int?) ?? 0;
                       return Card(

@@ -6,6 +6,20 @@ import '../../data/db/sample_dao.dart';
 import '../../data/models/sample.dart';
 import 'sample_list_screen.dart';
 
+/// Lignes de l'écran des types : les types usuels (à 0 si absents), puis
+/// tout autre type présent, pour que la somme des lignes égale la carte.
+List<Map<String, Object>> typeRows(
+  List<String> supported,
+  Map<String, int> counts,
+) {
+  final extra = counts.keys.where((t) => !supported.contains(t)).toList()
+    ..sort();
+  return [
+    for (final t in [...supported, ...extra])
+      {'sample_type': t, 'total': counts[t] ?? 0},
+  ];
+}
+
 class SampleTypesScreen extends StatefulWidget {
   static const route = '/samples/types';
   const SampleTypesScreen({super.key});
@@ -62,36 +76,17 @@ class _SampleTypesScreenState extends State<SampleTypesScreen> {
   Future<void> _load() async {
     setState(() => loading = true);
 
-    // Agrégation des compteurs par type
-    final counts = <String, int>{};
-
-    if (statuses != null && statuses!.isNotEmpty) {
-      // Multi-statuts : on agrège en additionnant
-      for (final st in statuses!) {
-        final data = await dao.countsByType(status: st);
-        for (final r in data) {
-          final type = (r['sample_type'] ?? 'Autre').toString();
-          final total =
-              (r['total'] as int?) ?? (r['total'] as num?)?.toInt() ?? 0;
-          counts[type] = (counts[type] ?? 0) + total;
-        }
-      }
-    } else {
-      // Statut unique (compat)
-      final st = status ?? SampleStatus.onTransit;
-      final data = await dao.countsByType(status: st);
-      for (final r in data) {
-        final type = (r['sample_type'] ?? 'Autre').toString();
-        final total =
-            (r['total'] as int?) ?? (r['total'] as num?)?.toInt() ?? 0;
-        counts[type] = total;
-      }
-    }
-
-    // Liste finale: tous les types supportés (0 si absent)
-    final all = supportedSampleTypes
-        .map((t) => {'sample_type': t, 'total': counts[t] ?? 0})
-        .toList();
+    final multi = statuses != null && statuses!.isNotEmpty;
+    final data = await dao.countsByType(
+      status: multi ? null : (status ?? SampleStatus.onTransit),
+      statuses: multi ? statuses : null,
+    );
+    final counts = <String, int>{
+      for (final r in data)
+        (r['sample_type'] ?? 'Autre').toString():
+            (r['total'] as num?)?.toInt() ?? 0,
+    };
+    final all = typeRows(supportedSampleTypes, counts);
 
     if (!mounted) return;
     setState(() {
