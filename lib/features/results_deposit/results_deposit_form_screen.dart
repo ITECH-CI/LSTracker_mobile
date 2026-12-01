@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/models/sample.dart';
+import 'package:lstracker/widgets/inline_warning.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
 import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
@@ -37,6 +40,9 @@ class _ResultsDepositFormScreenState extends State<ResultsDepositFormScreen> {
   double? _minRequiredKm; // = MAX(result_start_mileage) des IDs sélectionnés
   String? _kmHint; // helper text dynamique
 
+  // Rappel en lecture seule des échantillons sélectionnés.
+  List<Sample> _recap = const [];
+
   @override
   void dispose() {
     _kmCtl.dispose();
@@ -70,6 +76,10 @@ class _ResultsDepositFormScreenState extends State<ResultsDepositFormScreen> {
   Future<void> _init() async {
     setState(() => _loading = true);
     try {
+      final recap = await SampleRecapPanel.load(_ids);
+      if (!mounted) return;
+      setState(() => _recap = recap);
+
       // Calcule MAX(result_start_mileage) pour les _ids sélectionnés
       if (_ids.isNotEmpty) {
         final db = await AppDatabase.instance.database;
@@ -260,6 +270,15 @@ class _ResultsDepositFormScreenState extends State<ResultsDepositFormScreen> {
                       ),
                       const SizedBox(height: 14),
 
+                      SampleRecapPanel(
+                        samples: _recap,
+                        fields: (s) => [
+                          RecapField.kmArrival(s),
+                          RecapField.prelevement(s),
+                          RecapField.collecte(s),
+                        ],
+                      ),
+
                       // ===== Kilométrage =====
                       FormSection(
                         title: 'Kilométrage',
@@ -276,6 +295,13 @@ class _ResultsDepositFormScreenState extends State<ResultsDepositFormScreen> {
                             labelText: 'Kilométrage *',
                             border: const OutlineInputBorder(),
                             helperText: _kmHint,
+                            helperMaxLines: 2,
+                            helperStyle: _minRequiredKm == null
+                                ? null
+                                : const TextStyle(
+                                    color: InlineWarning.color,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                           ),
                           validator: (v) {
                             if (v == null || v.trim().isEmpty) {

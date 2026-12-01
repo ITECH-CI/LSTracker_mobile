@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/models/sample.dart';
+import 'package:lstracker/widgets/sample_recap.dart';
 import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
@@ -29,6 +31,9 @@ class _SampleResultCollectScreenState extends State<SampleResultCollectScreen> {
   DateTime _date = DateTime.now();
   TimeOfDay _time = TimeOfDay.now();
 
+  // Rappel en lecture seule des échantillons sélectionnés.
+  List<Sample> _recap = const [];
+
   @override
   void dispose() {
     _dateCtl.dispose();
@@ -52,6 +57,12 @@ class _SampleResultCollectScreenState extends State<SampleResultCollectScreen> {
     _ids = idsArg.toSet();
 
     _syncDT();
+    _loadRecap();
+  }
+
+  Future<void> _loadRecap() async {
+    final recap = await SampleRecapPanel.load(_ids);
+    if (mounted) setState(() => _recap = recap);
   }
 
   void _syncDT() {
@@ -169,6 +180,14 @@ class _SampleResultCollectScreenState extends State<SampleResultCollectScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                SampleRecapPanel(
+                  samples: _recap,
+                  fields: (s) => [
+                    RecapField.kmArrival(s),
+                    RecapField.prelevement(s),
+                    RecapField.collecte(s),
+                  ],
+                ),
                 TextFormField(
                   controller: _kmStartCtl,
                   keyboardType: TextInputType.number,
