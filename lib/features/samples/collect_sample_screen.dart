@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/entry_window.dart';
 import 'package:intl/intl.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
@@ -156,15 +157,16 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
   }
 
   // Utilitaires de choix date/heure.
-  // Bornes : [année courante - 1, aujourd'hui] — cohérent avec
-  // CustomDateUtils.validateCollectionDate côté validator.
+  // Fenêtre de saisie [aujourd'hui − N jours ; aujourd'hui] : les jours hors
+  // plage sont grisés (cf. EntryWindow).
   Future<void> _pickDate(TextEditingController ctl) async {
-    final init = DateTime.tryParse(ctl.text) ?? DateTime.now();
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final picked = await showDatePicker(
       context: context,
-      initialDate: init,
-      firstDate: CustomDateUtils.minCollectionDate,
-      lastDate: CustomDateUtils.maxCollectionDate,
+      initialDate: EntryWindow.clampInitial(DateTime.tryParse(ctl.text)),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (picked != null) {
       ctl.text = DateFormat('yyyy-MM-dd').format(picked);

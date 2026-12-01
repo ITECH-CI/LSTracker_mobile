@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:lstracker/app_config/app_config.dart';
 import 'package:lstracker/data/services/dio_client.dart';
+import 'package:lstracker/utils/entry_window.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'app_database.dart';
@@ -111,6 +112,9 @@ class MetadataDao {
         whereArgs: const [1],
       );
     });
+
+    // Fenêtre de saisie des dates d'étape (30 jours si absente).
+    await EntryWindow.saveFromServer(payload['entryWindowDays']);
   }
 
   Future<int> currentVersion() async {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
@@ -100,13 +101,15 @@ class _SampleAcceptScreenState extends State<SampleAcceptScreen> {
   }
 
   Future<void> _pickDate() async {
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final d = await showDatePicker(
       context: context,
-      // Pas de date future ; une valeur enregistrée hors borne est ramenée
-      // à aujourd'hui (sinon showDatePicker lève une assertion).
-      initialDate: _date.isAfter(DateTime.now()) ? DateTime.now() : _date,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      // Fenêtre de saisie : les jours hors plage sont grisés ; une valeur
+      // enregistrée hors fenêtre est ramenée dedans.
+      initialDate: EntryWindow.clampInitial(_date),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (d != null) {
       setState(() {

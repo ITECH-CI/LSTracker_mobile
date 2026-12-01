@@ -1,5 +1,6 @@
 // lib/features/samples/sample_result_ready_screen.dart
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/db/app_database.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
@@ -74,13 +75,15 @@ class _DateTimePickerFieldState extends State<DateTimePickerField> {
     if (_picking) return;
     _picking = true;
     _unfocus();
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final picked = await showDatePicker(
       context: context,
-      // Pas de date future ; une valeur enregistrée hors borne est ramenée
-      // à aujourd'hui (sinon showDatePicker lève une assertion).
-      initialDate: _dt.isAfter(DateTime.now()) ? DateTime.now() : _dt,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      // Fenêtre de saisie : les jours hors plage sont grisés ; une valeur
+      // enregistrée hors fenêtre est ramenée dedans.
+      initialDate: EntryWindow.clampInitial(_dt),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (!mounted) return;
     if (picked != null) {

@@ -1,5 +1,6 @@
 // lib/features/samples/sample_analysis_fail_screen.dart
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/entry_window.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/reserved_action.dart';
 
@@ -44,12 +45,14 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
   }
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
+    // Fenêtre de saisie : les jours hors plage sont grisés.
     final d = await showDatePicker(
       context: context,
-      firstDate: DateTime(2020),
-      lastDate: now, // pas de date future
-      initialDate: (_date == null || _date!.isAfter(now)) ? now : _date!,
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
+      initialDate: EntryWindow.clampInitial(_date),
     );
     if (d != null) {
       setState(() {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/entry_window.dart';
 import 'package:intl/intl.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
@@ -59,21 +60,18 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
     super.dispose();
   }
 
-  /// Picker borné à [année-1, aujourd'hui] pour éviter les saisies aberrantes.
+  /// Sélecteur limité à la fenêtre de saisie (jours hors plage grisés). Une
+  /// date enregistrée hors fenêtre reste telle quelle tant qu'on n'en
+  /// choisit pas une autre.
   Future<void> _pickDate(TextEditingController ctl) async {
-    final minD = CustomDateUtils.minCollectionDate;
-    final maxD = CustomDateUtils.maxCollectionDate;
-    var init = CustomDateUtils.parseStored(ctl.text) ?? DateTime.now();
-    // Une valeur enregistrée hors bornes (ex. 2029, ou antérieure à l'an
-    // dernier) ferait lever une assertion à showDatePicker : on la ramène
-    // dans l'intervalle.
-    if (init.isAfter(maxD)) init = maxD;
-    if (init.isBefore(minD)) init = minD;
+    await EntryWindow.ensureLoaded();
+    if (!mounted) return;
     final picked = await showDatePicker(
       context: context,
-      initialDate: init,
-      firstDate: CustomDateUtils.minCollectionDate,
-      lastDate: CustomDateUtils.maxCollectionDate,
+      initialDate:
+          EntryWindow.clampInitial(CustomDateUtils.parseStored(ctl.text)),
+      firstDate: EntryWindow.firstDate(),
+      lastDate: EntryWindow.lastDate(),
     );
     if (picked != null) {
       ctl.text = DateFormat('yyyy-MM-dd').format(picked);

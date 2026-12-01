@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import 'package:lstracker/utils/entry_window.dart';
 
 class CustomDateUtils {
   /// Converts a date string to a human-readable format.
@@ -30,12 +31,11 @@ class CustomDateUtils {
     }
   }
 
-  /// Borne basse acceptée pour une date de collecte (année en cours - 1).
-  /// Toute date antérieure est considérée comme une erreur de saisie.
-  static DateTime get minCollectionDate {
-    final now = DateTime.now();
-    return DateTime(now.year - 1, 1, 1);
-  }
+  /// Borne basse d'une date enregistrée : le garde-fou absolu, commun avec
+  /// le serveur. La fenêtre de saisie (EntryWindow) ne s'applique qu'au
+  /// choix d'une date : un échantillon saisi il y a plus de N jours reste
+  /// valide et peut être modifié puis renvoyé.
+  static DateTime get minCollectionDate => EntryWindow.absoluteMin;
 
   /// Borne haute : aujourd'hui (pas de collecte dans le futur).
   /// Inclusif jusqu'à fin de journée (23:59:59).
@@ -60,7 +60,7 @@ class CustomDateUtils {
     }
     final minD = minCollectionDate;
     if (dt.isBefore(minD)) {
-      return 'Date trop ancienne (depuis ${minD.year} uniquement)';
+      return 'Date antérieure au ${DateFormat('dd/MM/yyyy').format(minD)}.';
     }
     if (dt.isAfter(maxCollectionDate)) {
       return 'Date dans le futur non autorisée';
