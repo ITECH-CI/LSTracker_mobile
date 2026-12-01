@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/app_nav.dart';
 import 'package:lstracker/data/models/sample.dart';
 import 'package:lstracker/features/common/account_menu_button.dart';
 import 'package:lstracker/features/dashboard/_dashboard_sections.dart';
@@ -43,14 +44,12 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
   }
 
   void _openCollectForm() {
-    Navigator.of(context)
-        .pushNamed(CollectContextScreen.route)
+    AppNav.push(context, CollectContextScreen.route)
         .then((_) => _load());
   }
 
   void _openStatusList(String status, String title) {
-    Navigator.of(context)
-        .pushNamed(
+    AppNav.push(context, 
           SampleTypesScreen.route,
           arguments: {'status': status, 'title': title},
         )
@@ -58,8 +57,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
   }
 
   void _openStatusesList(List<String> statuses, String title) {
-    Navigator.of(context)
-        .pushNamed(
+    AppNav.push(context, 
           SampleTypesScreen.route,
           arguments: {'statuses': statuses, 'title': title},
         )
@@ -199,8 +197,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
                       accent: const Color(0xFF7C3AED),
                       actionable: true,
                       onTap: () {
-                        Navigator.of(context)
-                            .pushNamed(ResultsReadyLabsScreen.route)
+                        AppNav.push(context, ResultsReadyLabsScreen.route)
                             .then((_) => _load());
                       },
                     ),
@@ -211,8 +208,7 @@ class _DashboardAdminScreenState extends State<DashboardAdminScreen> {
                       accent: const Color(0xFFEA580C),
                       actionable: true,
                       onTap: () {
-                        Navigator.of(context)
-                            .pushNamed(ResultsCollectedSitesScreen.route)
+                        AppNav.push(context, ResultsCollectedSitesScreen.route)
                             .then((_) => _load());
                       },
                     ),

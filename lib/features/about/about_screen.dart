@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/app_nav.dart';
 import 'package:flutter/services.dart';
 import 'package:lstracker/features/about/about_info.dart';
 
@@ -11,9 +12,10 @@ class AboutScreen extends StatefulWidget {
 
   const AboutScreen({super.key, this.loader = AboutInfo.collect});
 
-  static Future<void> open(BuildContext context) => Navigator.of(
-    context,
-  ).push(MaterialPageRoute(builder: (_) => const AboutScreen()));
+  static const route = '/about';
+
+  static Future<void> open(BuildContext context) =>
+      AppNav.pushPage(context, route, (_) => const AboutScreen());
 
   @override
   State<AboutScreen> createState() => _AboutScreenState();

@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/app_nav.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
 import 'package:lstracker/data/services/dio_client.dart';
 import 'package:lstracker/data/services/log_service.dart';
@@ -156,15 +157,17 @@ class _SyncScreenState extends State<SyncScreen> {
   }
 
   Future<void> _openRefused() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const RefusedSamplesScreen()),
+    await AppNav.pushPage(
+      context,
+      '/sync/refused',
+      (_) => const RefusedSamplesScreen(),
     );
     if (!mounted) return;
     await _refreshStatus();
   }
 
   Future<void> _openConflicts() async {
-    await Navigator.of(context).pushNamed(ConflictResolutionScreen.route);
+    await AppNav.push(context, ConflictResolutionScreen.route);
     if (!mounted) return;
     await _refreshStatus();
   }

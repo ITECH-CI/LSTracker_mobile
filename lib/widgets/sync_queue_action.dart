@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/app_nav.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
 import 'package:lstracker/data/services/log_service.dart';
 import 'package:lstracker/features/sync/sync_screen.dart';
@@ -59,8 +60,10 @@ class _SyncQueueActionState extends State<SyncQueueAction> {
     }
   }
 
+  /// Écran de synchronisation déjà affiché : rien ; déjà dans la pile :
+  /// retour à lui ; sinon ouverture.
   void _openSync() {
-    Navigator.of(context).pushNamed(SyncScreen.route).then((_) => _refresh());
+    AppNav.goTo(context, SyncScreen.route).then((_) => _refresh());
   }
 
   @override

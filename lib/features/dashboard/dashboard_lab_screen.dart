@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/app_nav.dart';
 import 'package:lstracker/features/common/account_menu_button.dart';
 import 'package:lstracker/features/dashboard/_dashboard_sections.dart';
 import 'package:lstracker/features/results_deposit/results_collected_sites_screen.dart';
@@ -41,8 +42,7 @@ class _DashboardLabScreenState extends State<DashboardLabScreen> {
   }
 
   void _openStatusList(String status, String title) {
-    Navigator.of(context)
-        .pushNamed(
+    AppNav.push(context, 
           SampleTypesScreen.route,
           arguments: {'status': status, 'title': title},
         )
@@ -50,8 +50,7 @@ class _DashboardLabScreenState extends State<DashboardLabScreen> {
   }
 
   void _openStatusesList(List<String> statuses, String title) {
-    Navigator.of(context)
-        .pushNamed(
+    AppNav.push(context, 
           SampleTypesScreen.route,
           arguments: {'statuses': statuses, 'title': title},
         )
@@ -175,8 +174,7 @@ class _DashboardLabScreenState extends State<DashboardLabScreen> {
                       onTap: resultReady == 0
                           ? null
                           : () {
-                              Navigator.of(context)
-                                  .pushNamed(ResultsReadyLabsScreen.route)
+                              AppNav.push(context, ResultsReadyLabsScreen.route)
                                   .then((_) => _load());
                             },
                     ),
@@ -189,8 +187,7 @@ class _DashboardLabScreenState extends State<DashboardLabScreen> {
                       onTap: resultCollected == 0
                           ? null
                           : () {
-                              Navigator.of(context)
-                                  .pushNamed(ResultsCollectedSitesScreen.route)
+                              AppNav.push(context, ResultsCollectedSitesScreen.route)
                                   .then((_) => _load());
                             },
                     ),

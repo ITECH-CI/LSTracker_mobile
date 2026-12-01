@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/app_nav.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
 import 'package:lstracker/data/models/sample.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
@@ -46,9 +47,7 @@ class _RefusedSamplesScreenState extends State<RefusedSamplesScreen> {
 
   Future<void> _open(Sample s) async {
     if (s.id == null) return;
-    await Navigator.of(
-      context,
-    ).pushNamed(SampleDetailScreen.route, arguments: {'id': s.id});
+    await AppNav.push(context, SampleDetailScreen.route, arguments: {'id': s.id});
     await _load();
   }
 
