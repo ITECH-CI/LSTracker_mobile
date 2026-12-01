@@ -11,7 +11,7 @@ const _stepLabels = <String, String>{
   'pickup_date': "à l'enlèvement",
   'delivered_date': 'au dépôt au labo',
   'accepted_date': "à l'acceptation",
-  'analysis_completed_date': "à la fin d'analyse",
+  'analysis_completed_date': "à la réalisation de l'analyse",
   'analysis_released_date': 'à la validation biologique',
   'result_collection_date': 'à la récupération des résultats',
 };
