@@ -1,4 +1,4 @@
-# Changelog — LSTracker Mobile
+# Changelog : LSTracker Mobile
 
 ## 2.2.4+11 (2026-12-01)
 
@@ -73,7 +73,7 @@ les listes et la fenêtre de saisie précédentes s’appliquent.
 - Dépendances ajoutées : `package_info_plus`, `device_info_plus`.
 - Vérifier la version installée dans « À propos » : « 2.2.4 (build 11) ».
 
-## 2.2.3 (build 10) — 2026-11-25
+## 2.2.3 (build 10), 2026-11-25
 
 ### Libellés harmonisés avec le web
 
@@ -92,7 +92,7 @@ les listes et la fenêtre de saisie précédentes s’appliquent.
   la déclaration de résultat prêt, les conflits et le kilométrage de collecte
   (sans unité) ; « - » dans les listes.
 
-## 2.2.3 (build 9) — 2026-09-23
+## 2.2.3 (build 9), 2026-09-23
 
 ### Accès au détail depuis les tableaux de bord
 
@@ -152,17 +152,17 @@ les listes et la fenêtre de saisie précédentes s’appliquent.
   tableau de bord métier (avec l'action « Nouvelle collecte » pour le
   convoyeur). Nécessite le serveur à jour, puis une reconnexion.
 
-## 2.2.2 (build 8) — 2026-05-29
+## 2.2.2 (build 8), 2026-05-29
 
 ### Synchronisation OpenELIS
 
 - **Retrait de la saisie « Début analyse »** sur l'écran « résultat prêt » : la date de début d'analyse n'est plus saisie manuellement (champ, état et payload `analysis_started_date` supprimés). Elle est désormais dérivée d'OpenELIS via l'intégration oedatarepo côté serveur. Le modèle/DAO local conserve le champ pour un usage futur.
 
-## 2.2.1 (build 7) — 2026-05-25
+## 2.2.1 (build 7), 2026-05-25
 
 - Alignement de version avec le backend (release 2.2.1). Pas de changement fonctionnel mobile.
 
-## 2.2.0 (build 6) — 2026-05-25
+## 2.2.0 (build 6), 2026-05-25
 
 ### Sécurité & confidentialité
 
@@ -177,7 +177,7 @@ les listes et la fenêtre de saisie précédentes s’appliquent.
 - **`sample_edit_screen` durci** : les deux champs date qui étaient totalement libres (texte) sont passés en mode picker en lecture seule, avec validateur centralisé.
 - Nouvelle classe `CustomDateUtils.validateCollectionDate` réutilisable.
 
-### Dashboards mobile — cohérence
+### Dashboards mobile : cohérence
 
 - **Fix double-comptage des échecs d'analyse** : le compteur `resultReady` incluait `ANALYSIS_FAILED`, qui était aussi exposé séparément en `analysisFailed`. Les badges qui agrégaient les deux double-comptaient. Désormais `resultReady = ANALYSIS_DONE` strictement.
 - **Labels harmonisés** sur les dashboards convoyeur et utilisateur : « Déposés au labo » → « Déposés (à recevoir) », « Reçus au labo » → « Reçus (à finaliser) ». Aligne le vocabulaire sur les dashboards admin/labo et clarifie qu'il s'agit d'un statut courant, pas d'un événement de période.
