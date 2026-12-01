@@ -82,6 +82,13 @@ class Sample {
   final String? lastupdatedAt;
   final int dirty;
 
+  /// Refus du dernier envoi par le serveur (lecture seule : renseignés par
+  /// la synchronisation, jamais par la saisie).
+  final String? syncRefusalCode;
+  final String? syncRefusalMessage;
+
+  bool get isSyncRefused => (syncRefusalCode ?? '').isNotEmpty;
+
   Sample({
     this.id,
     this.externalId,
@@ -119,6 +126,8 @@ class Sample {
     this.createdAt,
     this.lastupdatedAt,
     this.dirty = 1,
+    this.syncRefusalCode,
+    this.syncRefusalMessage,
   });
   Sample copyWith({
     int? id,
@@ -278,6 +287,8 @@ class Sample {
       createdAt: (map['created_at'] as String?),
       lastupdatedAt: (map['lastupdated_at'] as String?),
       dirty: (map['dirty'] as int?) ?? 1,
+      syncRefusalCode: map['sync_refusal_code'] as String?,
+      syncRefusalMessage: map['sync_refusal_message'] as String?,
     );
   }
 

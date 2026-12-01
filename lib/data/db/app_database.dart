@@ -19,7 +19,8 @@ class AppDatabase {
   //
   // v7: table referential_item (natures du bilan et du prélèvement reçues
   //   de meta/full, gardées pour le hors-ligne) ; metadata_version.version
-  //   passe en TEXT (chaîne opaque envoyée par le serveur).
+  //   passe en TEXT (chaîne opaque envoyée par le serveur) ; colonnes
+  //   sync_refusal_* (refus d'un échantillon par le serveur au push).
   static const _dbVersion = 7;
 
   static final AppDatabase instance = AppDatabase._internal();
@@ -106,6 +107,7 @@ SELECT circuit_id, id FROM site WHERE circuit_id IS NOT NULL;
     if (oldV < 7) {
       await _createReferentialTable(db);
       await _metadataVersionAsText(db);
+      await _addSyncRefusalColumns(db);
     }
   }
 
@@ -189,6 +191,7 @@ CREATE TABLE sample (
 
     // v4 columns also created on fresh installs
     await _addSyncRobustnessColumns(db);
+    await _addSyncRefusalColumns(db);
     // v5 indexes also created on fresh installs
     await _addPerformanceIndexes(db);
   }
@@ -229,6 +232,25 @@ CREATE TABLE sample (
   /// v4: adds sync-robustness columns to the {@code sample} table.
   /// Safe to call on a fresh DB (uses IF NOT EXISTS via best-effort checks)
   /// or as an upgrade step from v3.
+  /// v7: refus d'un échantillon par le serveur au push (liste `rejected`).
+  ///   - sync_refusal_code    : TRANSITION_NOT_ALLOWED, DATE_OUT_OF_WINDOW…
+  ///   - sync_refusal_message : message du serveur, affiché tel quel
+  ///   - sync_refused_at      : lastupdated_at au moment du refus ; tant
+  ///     qu'il est inchangé, l'échantillon n'est pas renvoyé automatiquement
+  Future<void> _addSyncRefusalColumns(Database db) async {
+    final rows = await db.rawQuery('PRAGMA table_info(sample)');
+    final existing = {for (final r in rows) r['name']};
+    for (final c in [
+      'sync_refusal_code',
+      'sync_refusal_message',
+      'sync_refused_at',
+    ]) {
+      if (!existing.contains(c)) {
+        await db.execute('ALTER TABLE sample ADD COLUMN $c TEXT');
+      }
+    }
+  }
+
   Future<void> _addSyncRobustnessColumns(Database db) async {
     // SQLite < 3.35 does not support ADD COLUMN IF NOT EXISTS, so we probe
     // the schema and add what is missing.

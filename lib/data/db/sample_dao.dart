@@ -1,3 +1,4 @@
+import 'package:lstracker/data/models/sync_refusal.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../utils/custom_date_utils.dart';
@@ -1072,10 +1073,76 @@ extension SyncHelpers on SampleDao {
   Future<Database> get _db async => AppDatabase.instance.database;
 
   /// Retourne tous les éléments non synchronisés (dirty = 1)
+  /// Échantillons à envoyer : modifiés localement, sauf ceux refusés par le
+  /// serveur et pas modifiés depuis (renvoyés après correction ou sur
+  /// demande, cf. [resendRefused]).
   Future<List<Sample>> listDirty() async {
     final db = await _db;
-    final rows = await db.query('sample', where: 'dirty = 1');
+    final rows = await db.query('sample', where: 'dirty = 1 AND $_notRefusedSql');
     return rows.map((m) => Sample.fromMap(m)).toList();
+  }
+
+  static const _notRefusedSql =
+      "(sync_refused_at IS NULL OR sync_refused_at <> COALESCE(lastupdated_at, ''))";
+
+  /// Refus du serveur au push : [refusals] associe un uuid à son code et à
+  /// son message. L'échantillon reste en attente (dirty) mais n'est plus
+  /// renvoyé tel quel.
+  Future<void> markRefused(Map<String, SyncRefusal> refusals) async {
+    if (refusals.isEmpty) return;
+    final db = await _db;
+    final now = DateTime.now().toIso8601String();
+    final batch = db.batch();
+    refusals.forEach((uuid, r) {
+      batch.rawUpdate(
+        '''
+        UPDATE sample
+        SET sync_refusal_code = ?,
+            sync_refusal_message = ?,
+            sync_refused_at = COALESCE(lastupdated_at, ''),
+            last_sync_attempt = ?,
+            last_sync_error = ?
+        WHERE uuid = ?
+      ''',
+        [r.code, r.message, now, r.message, uuid],
+      );
+    });
+    await batch.commit(noResult: true);
+  }
+
+  /// Échantillons refusés par le serveur, les plus récents d'abord.
+  Future<List<Sample>> listRefused() async {
+    final db = await _db;
+    final rows = await db.query(
+      'sample',
+      where: "dirty = 1 AND COALESCE(sync_refusal_code, '') <> ''",
+      orderBy: 'last_sync_attempt DESC',
+    );
+    return rows.map((m) => Sample.fromMap(m)).toList();
+  }
+
+  Future<int> countRefused() async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+      "SELECT COUNT(*) AS c FROM sample "
+      "WHERE dirty = 1 AND COALESCE(sync_refusal_code, '') <> ''",
+    );
+    return (rows.first['c'] as num?)?.toInt() ?? 0;
+  }
+
+  /// Lève le refus : l'échantillon repart au prochain envoi.
+  Future<void> resendRefused(String uuid) async {
+    final db = await _db;
+    await db.update(
+      'sample',
+      {
+        'sync_refusal_code': null,
+        'sync_refusal_message': null,
+        'sync_refused_at': null,
+      },
+      where: 'uuid = ?',
+      whereArgs: [uuid],
+    );
   }
 
   /// Marque comme synchronisés à partir du mapping uuid -> externalId renvoyé par le serveur.
@@ -1093,6 +1160,9 @@ extension SyncHelpers on SampleDao {
           'lastupdated_at': DateTime.now().toIso8601String(),
           'last_sync_attempt': DateTime.now().toIso8601String(),
           'last_sync_error': null,
+          'sync_refusal_code': null,
+          'sync_refusal_message': null,
+          'sync_refused_at': null,
         },
         where: 'uuid = ?',
         whereArgs: [uuid],

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/services/auto_sync_manager.dart';
+import 'package:lstracker/widgets/sync_refusal_banner.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/utils/custom_date_utils.dart';
 import 'package:lstracker/widgets/global_bottom_nav.dart';
@@ -43,6 +45,18 @@ class _SampleDetailScreenState extends State<SampleDetailScreen> {
       return;
     }
     _load(id);
+  }
+
+  Future<void> _resendRefused() async {
+    final s = _sample;
+    if (s == null) return;
+    await SampleDao().resendRefused(s.uuid);
+    AutoSyncManager.instance.pushNow();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Échantillon renvoyé au serveur.')),
+    );
+    if (s.id != null) await _load(s.id!);
   }
 
   Future<void> _load(int id) async {
@@ -185,6 +199,15 @@ class _SampleDetailScreenState extends State<SampleDetailScreen> {
                         child: ListView(
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
                           children: [
+                            // Refus du serveur au dernier envoi
+                            if (_sample!.isSyncRefused) ...[
+                              SyncRefusalBanner(
+                                code: _sample!.syncRefusalCode,
+                                message: _sample!.syncRefusalMessage,
+                                onResend: _resendRefused,
+                              ),
+                              const SizedBox(height: 8),
+                            ],
                             // Carte d’entête avec icône sync
                             Card(
                               shape: RoundedRectangleBorder(

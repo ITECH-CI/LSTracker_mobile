@@ -31,7 +31,7 @@ void main() {
     });
   });
 
-  test('montée v6 → v7 : version en texte, référentiels créés', () async {
+  test('montée v6 → v7 : version en texte, référentiels et refus', () async {
     sqfliteFfiInit();
     final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
     await db.execute('''
@@ -44,6 +44,9 @@ void main() {
       'version': 12,
       'updated_at': '2026-11-01',
     });
+    await db.execute(
+      'CREATE TABLE sample (id INTEGER PRIMARY KEY, uuid TEXT, dirty INTEGER)',
+    );
 
     await AppDatabase.instance.upgradeForTesting(db, 6, 7);
 
@@ -58,6 +61,17 @@ void main() {
         "SELECT name FROM sqlite_master WHERE name = 'referential_item'",
       ),
       hasLength(1),
+    );
+    final sampleCols = {
+      for (final c in await db.rawQuery('PRAGMA table_info(sample)')) c['name'],
+    };
+    expect(
+      sampleCols,
+      containsAll([
+        'sync_refusal_code',
+        'sync_refusal_message',
+        'sync_refused_at',
+      ]),
     );
     await db.close();
   });
