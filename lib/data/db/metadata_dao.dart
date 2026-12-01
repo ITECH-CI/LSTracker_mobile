@@ -1,6 +1,3 @@
-import 'package:dio/dio.dart';
-import 'package:lstracker/app_config/app_config.dart';
-import 'package:lstracker/data/services/dio_client.dart';
 import 'package:lstracker/utils/entry_window.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -106,9 +103,8 @@ class MetadataDao {
       // Natures du bilan et du prélèvement (repli local si absentes).
       await ReferentialDao.replaceFromPayload(txn, payload);
 
-      final version = payload['version'] is int
-          ? payload['version'] as int
-          : int.tryParse('${payload['version'] ?? 0}') ?? 0;
+      // Chaîne opaque, comparée telle quelle (elle n'est pas numérique).
+      final version = '${payload['version'] ?? ''}';
       await txn.update(
         'metadata_version',
         {'version': version, 'updated_at': DateTime.now().toIso8601String()},
@@ -121,11 +117,13 @@ class MetadataDao {
     await EntryWindow.saveFromServer(payload['entryWindowDays']);
   }
 
-  Future<int> currentVersion() async {
+  /// Version des métadonnées reçue du serveur : chaîne opaque, vide avant
+  /// le premier import.
+  Future<String> currentVersion() async {
     final db = await _dbFuture;
     final r = await db.query('metadata_version', where: 'id = 1', limit: 1);
-    if (r.isEmpty) return 0;
-    return (r.first['version'] as int?) ?? 0;
+    if (r.isEmpty) return '';
+    return '${r.first['version'] ?? ''}';
   }
 
   Future<List<Map<String, Object?>>> listCircuits() async {
@@ -151,83 +149,5 @@ class MetadataDao {
   Future<List<Map<String, Object?>>> listRejectionTypes() async {
     final db = await _dbFuture;
     return db.query('rejection_type', orderBy: 'name ASC');
-  }
-
-  Future<int> refreshFromServer({Dio? dio}) async {
-    final client = dio ?? DioClient.instance.dio; // <- même client que partout
-    try {
-      final res = await client.get(
-        AppConfig.metaFullPath, // '/api/meta/full'
-        options: Options(headers: {'Accept': 'application/json'}),
-      );
-
-      final data = (res.data is Map) ? res.data as Map : {};
-      final labs = (data['labs'] as List? ?? const []);
-      final circuits = (data['circuits'] as List? ?? const []);
-      final sites = (data['sites'] as List? ?? const []);
-      final rejections = (data['rejectionTypes'] as List? ?? const []);
-      final version = (data['version'] as int?) ?? 0;
-
-      final db = await AppDatabase.instance.database;
-      await db.transaction((txn) async {
-        // vide puis réinsère
-        await txn.delete('lab');
-        await txn.delete('circuit');
-        await txn.delete('site');
-        await txn.delete('rejection_type');
-
-        // insert labs
-        for (final r in labs) {
-          final m = Map<String, dynamic>.from(r as Map);
-          await txn.insert('lab', {
-            'id': (m['id'] as num).toInt(),
-            'name': (m['name'] ?? '').toString(),
-            'lab_type': (m['labType'] ?? '').toString(),
-          });
-        }
-
-        for (final r in circuits) {
-          final m = Map<String, dynamic>.from(r as Map);
-          await txn.insert('circuit', {
-            'id': (m['id'] as num).toInt(),
-            'name': (m['name'] ?? '').toString(),
-          });
-        }
-
-        for (final r in sites) {
-          final m = Map<String, dynamic>.from(r as Map);
-          await txn.insert('site', {
-            'id': (m['id'] as num).toInt(),
-            'name': (m['name'] ?? '').toString(),
-            'dhis_code': (m['dhisCode'] ?? '').toString(),
-            // si tu utilises circuit_site (N-N), enlève ‘circuit_id’ ici.
-            'circuit_id': (m['circuitId'] as num?)?.toInt(),
-          });
-        }
-
-        for (final r in rejections) {
-          final m = Map<String, dynamic>.from(r as Map);
-          await txn.insert('rejection_type', {
-            'id': (m['id'] as num).toInt(),
-            'name': (m['name'] ?? '').toString(),
-          });
-        }
-
-        // version métadonnées
-        await txn.insert('metadata_version', {
-          'id': 1,
-          'version': version,
-          'updated_at': DateTime.now().toIso8601String(),
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      });
-
-      // total “objets” ramenés, juste pour le feedback
-      return labs.length + circuits.length + sites.length + rejections.length;
-    } on DioException catch (e) {
-      final code = e.response?.statusCode;
-      final body = e.response?.data;
-      final bodyText = body is String ? body : (body?.toString() ?? '');
-      throw 'HTTP $code : ${e.message ?? ""} ${bodyText.isNotEmpty ? " | $bodyText" : ""}';
-    }
   }
 }
