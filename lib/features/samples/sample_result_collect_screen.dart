@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/inline_warning.dart';
 import 'package:lstracker/data/models/sample.dart';
 import 'package:lstracker/widgets/sample_recap.dart';
 import 'package:lstracker/utils/entry_window.dart';
@@ -34,6 +35,9 @@ class _SampleResultCollectScreenState extends State<SampleResultCollectScreen> {
   // Rappel en lecture seule des échantillons sélectionnés.
   List<Sample> _recap = const [];
 
+  // Dernier relevé kilométrique connu du convoyeur ; null : pas de contrôle.
+  int? _minKm;
+
   @override
   void dispose() {
     _dateCtl.dispose();
@@ -62,7 +66,13 @@ class _SampleResultCollectScreenState extends State<SampleResultCollectScreen> {
 
   Future<void> _loadRecap() async {
     final recap = await SampleRecapPanel.load(_ids);
-    if (mounted) setState(() => _recap = recap);
+    final minKm = await dao.lastKnownMileage(await AuthUtils.getUserId());
+    if (mounted) {
+      setState(() {
+        _recap = recap;
+        _minKm = minKm;
+      });
+    }
   }
 
   void _syncDT() {
@@ -191,15 +201,24 @@ class _SampleResultCollectScreenState extends State<SampleResultCollectScreen> {
                 TextFormField(
                   controller: _kmStartCtl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Kilométrage départ (collecte résultats)',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
+                    helperText: _minKm == null ? null : 'Doit être ≥ $_minKm km',
+                    helperStyle: const TextStyle(
+                      color: InlineWarning.color,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   validator: (v) {
-                    if (v == null || v.trim().isEmpty)
+                    if (v == null || v.trim().isEmpty) {
                       return 'Saisissez le kilométrage';
-                    if (int.tryParse(v.trim()) == null)
-                      return 'Kilométrage invalide';
+                    }
+                    final km = int.tryParse(v.trim());
+                    if (km == null || km < 0) return 'Kilométrage invalide';
+                    if (_minKm != null && km < _minKm!) {
+                      return 'Doit être ≥ $_minKm km';
+                    }
                     return null;
                   },
                 ),

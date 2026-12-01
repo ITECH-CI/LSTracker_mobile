@@ -156,7 +156,7 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Fin analyse (optionnel)',
+            'Date / Heure de réalisation (optionnel)',
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 6),

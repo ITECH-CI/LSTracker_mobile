@@ -930,6 +930,47 @@ extension SampleDaoUtils on SampleDao {
   }
 }
 
+// ===== Kilométrage de référence du convoyeur =====
+extension SampleDaoMileage on SampleDao {
+  /// Dernier relevé kilométrique connu du convoyeur [userId] sur le
+  /// téléphone : le plus récent, par sa date d'étape, parmi la collecte et le
+  /// dépôt au labo de ses échantillons, et la récupération et le dépôt des
+  /// résultats qu'il a faits (ou non attribués, sur ses échantillons).
+  /// Null si aucun relevé daté ne lui est attribuable.
+  Future<int?> lastKnownMileage(int userId) async {
+    if (userId <= 0) return null;
+    final db = await AppDatabase.instance.database;
+    const mine = 'sample_conveyor = ?';
+    const myResults =
+        '(result_collector = ? OR (result_collector IS NULL AND sample_conveyor = ?))';
+    final rows = await db.rawQuery(
+      '''
+      SELECT km, at FROM (
+        SELECT start_mileage AS km, pickup_date AS at FROM sample
+          WHERE $mine AND start_mileage IS NOT NULL AND pickup_date IS NOT NULL
+        UNION ALL
+        SELECT end_mileage, delivered_date FROM sample
+          WHERE $mine AND end_mileage IS NOT NULL AND delivered_date IS NOT NULL
+        UNION ALL
+        SELECT result_start_mileage, result_collection_date FROM sample
+          WHERE $myResults AND result_start_mileage IS NOT NULL
+            AND result_collection_date IS NOT NULL
+        UNION ALL
+        SELECT result_end_mileage, result_delivered_date FROM sample
+          WHERE $myResults AND result_end_mileage IS NOT NULL
+            AND result_delivered_date IS NOT NULL
+      )
+      WHERE TRIM(at) <> ''
+      ORDER BY SUBSTR(REPLACE(at, 'T', ' '), 1, 16) DESC, km DESC
+      LIMIT 1
+    ''',
+      [userId, userId, userId, userId, userId, userId],
+    );
+    if (rows.isEmpty) return null;
+    return (rows.first['km'] as num?)?.toInt();
+  }
+}
+
 // ===== Résultats récupérés (avant dépot sur site) =====
 extension SampleDaoResultCollectedBySite on SampleDao {
   /// Comptes par site pour les échantillons RESULT_COLLECTED, tous comptés.
