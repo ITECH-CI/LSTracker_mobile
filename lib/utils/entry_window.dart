@@ -60,9 +60,22 @@ class EntryWindow {
 
   /// Date initiale d'un sélecteur, ramenée dans la fenêtre (une date
   /// enregistrée hors fenêtre ferait lever une assertion à showDatePicker).
-  static DateTime clampInitial(DateTime? d, {DateTime? now, int? days}) {
-    final first = firstDate(now: now, days: days);
-    final last = lastDate(now: now);
+  static DateTime clampInitial(DateTime? d, {DateTime? now, int? days}) =>
+      clampDay(d, firstDate(now: now, days: days), lastDate(now: now));
+
+  /// Dernier jour proposé pour la date de prélèvement : le jour de la
+  /// collecte, sinon aujourd'hui. La date de prélèvement n'est pas soumise
+  /// à la fenêtre : elle part du garde-fou absolu ([absoluteMin]).
+  static DateTime prelevementLastDate({DateTime? collecte, DateTime? now}) {
+    final today = lastDate(now: now);
+    if (collecte == null) return today;
+    final c = DateTime(collecte.year, collecte.month, collecte.day);
+    if (c.isAfter(today)) return today;
+    return c.isBefore(absoluteMin) ? absoluteMin : c;
+  }
+
+  /// [d] ramenée au jour, dans [first ; last] ; `null` donne [last].
+  static DateTime clampDay(DateTime? d, DateTime first, DateTime last) {
     final day = d == null ? last : DateTime(d.year, d.month, d.day);
     if (day.isBefore(first)) return first;
     if (day.isAfter(last)) return last;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/inline_warning.dart';
 import 'package:lstracker/utils/entry_window.dart';
 import 'package:intl/intl.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
@@ -73,8 +74,8 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
       firstDate: EntryWindow.firstDate(),
       lastDate: EntryWindow.lastDate(),
     );
-    if (picked != null) {
-      ctl.text = DateFormat('yyyy-MM-dd').format(picked);
+    if (picked != null && mounted) {
+      setState(() => ctl.text = DateFormat('yyyy-MM-dd').format(picked));
     }
   }
 
@@ -208,6 +209,30 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
     await _loadSitesForCircuit(v);
   }
 
+  /// Date de prélèvement : hors fenêtre de saisie, du 1er janvier 2024 au
+  /// jour de la collecte.
+  Future<void> _pickPrelevementDate() async {
+    final first = EntryWindow.absoluteMin;
+    final last = EntryWindow.prelevementLastDate(
+      collecte: CustomDateUtils.parseStored(_pickupDateCtl.text),
+    );
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: EntryWindow.clampDay(
+        CustomDateUtils.parseStored(_collectionDateCtl.text),
+        first,
+        last,
+      ),
+      firstDate: first,
+      lastDate: last,
+    );
+    if (picked != null && mounted) {
+      setState(
+        () => _collectionDateCtl.text = DateFormat('yyyy-MM-dd').format(picked),
+      );
+    }
+  }
+
   Future<void> _save() async {
     if (_sample == null) return;
     if (!_formKey.currentState!.validate()) return;
@@ -219,14 +244,13 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
     final dateError =
         (collectedAt == null
             ? null
-            : CustomDateUtils.checkStepDate(collectedAt)) ??
+            : CustomDateUtils.checkPrelevementDate(
+                collectedAt,
+                collecte: pickedUpAt,
+              )) ??
         (pickedUpAt == null
             ? null
-            : CustomDateUtils.checkStepDate(
-                pickedUpAt,
-                notBefore: collectedAt,
-                notBeforeLabel: 'au prélèvement',
-              ));
+            : CustomDateUtils.checkStepDate(pickedUpAt));
     if (dateError != null) {
       ScaffoldMessenger.of(
         context,
@@ -477,9 +501,9 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // Dates : champs en lecture seule + picker borné
-                      // [année-1, aujourd'hui] + validation centralisée pour
-                      // empêcher la saisie de dates aberrantes (ex. année 204).
+                      // Dates : champs en lecture seule. Prélèvement : du
+                      // 1er janvier 2024 à la collecte ; collecte : fenêtre
+                      // de saisie (cf. EntryWindow).
                       TextFormField(
                         controller: _collectionDateCtl,
                         readOnly: true,
@@ -489,7 +513,7 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
                           suffixIcon: IconButton(
                             tooltip: 'Sélectionner une date',
                             icon: const Icon(Icons.calendar_today_outlined),
-                            onPressed: () => _pickDate(_collectionDateCtl),
+                            onPressed: _pickPrelevementDate,
                           ),
                         ),
                         validator: (v) =>
@@ -510,6 +534,13 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
                         ),
                         validator: (v) =>
                             CustomDateUtils.validateCollectionDate(v, required: false),
+                      ),
+                      InlineWarning(
+                        CustomDateUtils.prelevementWarning(
+                          CustomDateUtils.parseStored(_collectionDateCtl.text),
+                          collecte:
+                              CustomDateUtils.parseStored(_pickupDateCtl.text),
+                        ),
                       ),
                       const SizedBox(height: 12),
 

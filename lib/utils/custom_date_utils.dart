@@ -97,6 +97,37 @@ class CustomDateUtils {
     return null;
   }
 
+  /// Écart au-delà duquel un prélèvement est signalé comme ancien.
+  static const oldPrelevementGap = Duration(days: 60);
+  static const oldPrelevementWarning = 'Prélèvement ancien, vérifiez la date.';
+
+  /// Contrôle bloquant de la date de prélèvement : pas avant le 1er janvier
+  /// 2024, pas dans le futur, pas après la collecte. Elle n'est pas soumise
+  /// à la fenêtre de saisie. Retourne null si valide.
+  static String? checkPrelevementDate(DateTime prelevement, {DateTime? collecte}) {
+    if (prelevement.isBefore(EntryWindow.absoluteMin)) {
+      final min = DateFormat('dd/MM/yyyy').format(EntryWindow.absoluteMin);
+      return 'Date de prélèvement antérieure au $min.';
+    }
+    final future = checkStepDate(prelevement);
+    if (future != null) return future;
+    if (collecte != null && prelevement.isAfter(collecte)) {
+      final when = DateFormat('dd/MM/yyyy à HH:mm').format(collecte);
+      return 'Date de prélèvement postérieure à la collecte ($when).';
+    }
+    return null;
+  }
+
+  /// Avertissement non bloquant : prélèvement antérieur de plus de 60 jours
+  /// à la collecte (à aujourd'hui si la collecte n'est pas encore datée).
+  static String? prelevementWarning(DateTime? prelevement, {DateTime? collecte}) {
+    if (prelevement == null) return null;
+    final ref = collecte ?? DateTime.now();
+    return ref.difference(prelevement) > oldPrelevementGap
+        ? oldPrelevementWarning
+        : null;
+  }
+
   /// Parse une date stockée ("yyyy-MM-dd", "yyyy-MM-dd HH:mm" ou ISO).
   static DateTime? parseStored(String? value) {
     if (value == null || value.trim().isEmpty) return null;

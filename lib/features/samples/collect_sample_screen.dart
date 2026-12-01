@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/inline_warning.dart';
 import 'package:lstracker/utils/entry_window.dart';
 import 'package:intl/intl.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
@@ -183,33 +184,60 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
     );
     final picked = await showTimePicker(context: context, initialTime: init);
     if (picked != null) {
-      ctl.text = picked.format(context);
       // normaliser en HH:mm 24h
       final dt = DateTime(0, 1, 1, picked.hour, picked.minute);
-      ctl.text = DateFormat('HH:mm').format(dt);
+      if (!mounted) return;
+      setState(() => ctl.text = DateFormat('HH:mm').format(dt));
     }
   }
+
+  /// Date de prélèvement : hors fenêtre de saisie, du 1er janvier 2024 au
+  /// jour de la collecte.
+  Future<void> _pickPrelevementDate() async {
+    final first = EntryWindow.absoluteMin;
+    final last = EntryWindow.prelevementLastDate(
+      collecte: CustomDateUtils.parseStored(_pickupDateCtl.text),
+    );
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: EntryWindow.clampDay(
+        CustomDateUtils.parseStored(_collectionDateCtl.text),
+        first,
+        last,
+      ),
+      firstDate: first,
+      lastDate: last,
+    );
+    if (picked != null && mounted) {
+      setState(
+        () => _collectionDateCtl.text = DateFormat('yyyy-MM-dd').format(picked),
+      );
+    }
+  }
+
+  DateTime? get _prelevementAt =>
+      CustomDateUtils.parseStored(
+        '${_collectionDateCtl.text.trim()}T${_collectionTimeCtl.text.trim()}',
+      ) ??
+      CustomDateUtils.parseStored(_collectionDateCtl.text);
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
     // Chronologie : prélèvement (date + heure) pas dans le futur ; enlèvement
     // ni dans le futur, ni avant le prélèvement.
-    final collectedAt = CustomDateUtils.parseStored(
-      '${_collectionDateCtl.text.trim()}T${_collectionTimeCtl.text.trim()}',
-    );
+    final collectedAt = _prelevementAt;
     final pickedUpAt = CustomDateUtils.parseStored(_pickupDateCtl.text);
     final dateError =
         (collectedAt == null
             ? null
-            : CustomDateUtils.checkStepDate(collectedAt)) ??
+            : CustomDateUtils.checkPrelevementDate(
+                collectedAt,
+                collecte: pickedUpAt,
+              )) ??
         (pickedUpAt == null
             ? null
-            : CustomDateUtils.checkStepDate(
-                pickedUpAt,
-                notBefore: collectedAt,
-                notBeforeLabel: 'au prélèvement',
-              ));
+            : CustomDateUtils.checkStepDate(pickedUpAt));
     if (dateError != null) {
       ScaffoldMessenger.of(
         context,
@@ -556,7 +584,7 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
                             tooltip: 'Sélectionner une date',
                             icon: const Icon(
                                 Icons.calendar_today_outlined),
-                            onPressed: () => _pickDate(_collectionDateCtl),
+                            onPressed: _pickPrelevementDate,
                           ),
                         ),
                         validator: CustomDateUtils.validateCollectionDate,
@@ -601,13 +629,22 @@ class _CollectSampleScreenState extends State<CollectSampleScreen> {
                               .format(DateTime.now()),
                         );
                         await _pickTime(timeCtl);
-                        _pickupDateCtl.text = '$date ${timeCtl.text}';
+                        if (!mounted) return;
+                        setState(
+                          () => _pickupDateCtl.text = '$date ${timeCtl.text}',
+                        );
                       },
                     ),
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
                       ? 'Choisissez la date/heure'
                       : null,
+                ),
+                InlineWarning(
+                  CustomDateUtils.prelevementWarning(
+                    _prelevementAt,
+                    collecte: CustomDateUtils.parseStored(_pickupDateCtl.text),
+                  ),
                 ),
               ],
             ),
