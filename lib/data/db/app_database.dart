@@ -16,7 +16,10 @@ class AppDatabase {
   //   - idx_sample_lastupdated_at    : ORDER BY lastupdated_at ASC pour les dirty
   //   - idx_sample_external_id       : lookup au pull (upsertFromServer, très fréquent)
   //   - idx_sample_dirty_lastupdated : composite pour les push (dirty=1 + tri temporel)
-  static const _dbVersion = 6;
+  //
+  // v7: table referential_item (natures du bilan et du prélèvement reçues
+  //   de meta/full, gardées pour le hors-ligne).
+  static const _dbVersion = 7;
 
   static final AppDatabase instance = AppDatabase._internal();
   AppDatabase._internal();
@@ -93,6 +96,9 @@ SELECT circuit_id, id FROM site WHERE circuit_id IS NOT NULL;
           // v6: lab.selectable — la table contient tous les labos (affichage
           // des noms), seuls les sélectionnables sont proposés à la saisie.
           await _addLabSelectableColumn(db);
+        }
+        if (oldV < 7) {
+          await _createReferentialTable(db);
         }
       },
     );
@@ -273,6 +279,7 @@ CREATE TABLE IF NOT EXISTS rejection_type (
 ''');
 
     await _createCircuitSiteTable(db);
+    await _createReferentialTable(db);
 
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_site_circuit ON site(circuit_id);',
@@ -280,6 +287,23 @@ CREATE TABLE IF NOT EXISTS rejection_type (
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_lab_type ON lab(lab_type);',
     );
+  }
+
+  /// v7: référentiels reçus de meta/full (`kind` : sample_type,
+  /// sample_nature). Les éléments désactivés sont gardés pour l'affichage
+  /// des échantillons existants.
+  Future<void> _createReferentialTable(Database db) async {
+    await db.execute('''
+CREATE TABLE IF NOT EXISTS referential_item (
+  kind TEXT NOT NULL,
+  id INTEGER,
+  code TEXT NOT NULL,
+  label TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER,
+  PRIMARY KEY (kind, code)
+);
+''');
   }
 
   Future<void> _createCircuitSiteTable(Database db) async {

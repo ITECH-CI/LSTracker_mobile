@@ -5,6 +5,7 @@ import 'package:lstracker/utils/entry_window.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'app_database.dart';
+import 'referential_dao.dart';
 
 class MetadataDao {
   final Future<Database> _dbFuture = AppDatabase.instance.database;
@@ -101,6 +102,9 @@ class MetadataDao {
 
       await batch.commit(noResult: true);
       await txn.execute('PRAGMA foreign_keys = ON');
+
+      // Natures du bilan et du prélèvement (repli local si absentes).
+      await ReferentialDao.replaceFromPayload(txn, payload);
 
       final version = payload['version'] is int
           ? payload['version'] as int

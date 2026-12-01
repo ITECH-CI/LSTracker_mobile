@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/data/db/referential_dao.dart';
 import 'package:lstracker/widgets/inline_warning.dart';
 import 'package:lstracker/utils/entry_window.dart';
 import 'package:intl/intl.dart';
@@ -47,6 +48,9 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
   int? _destLabId;
   String? _type;
   String? _nature;
+  // Natures proposées : actives, plus celle de l'échantillon si désactivée.
+  List<RefItem> _types = const [];
+  List<RefItem> _natures = const [];
 
   bool _loading = true;
   bool _saving = false;
@@ -126,8 +130,14 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
       _sampleIdCtl.text = (s.sampleIdentifier ?? '');
       _collectionDateCtl.text = (s.collectionDate ?? '');
       _pickupDateCtl.text = (s.pickupDate ?? '');
-      _type = s.sampleType;
-      _nature = s.sampleNature;
+      final refs = ReferentialDao();
+      final types = await refs.options(RefKind.sampleType, current: s.sampleType);
+      final natures =
+          await refs.options(RefKind.sampleNature, current: s.sampleNature);
+      _types = types.items;
+      _natures = natures.items;
+      _type = types.value;
+      _nature = natures.value;
       _destLabId = s.destinationLabId;
       _siteId = s.fromSiteId;
 
@@ -416,22 +426,15 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
                       DropdownButtonFormField<String>(
                         value: _type,
                         isExpanded: true,
-                        items: const [
-                          DropdownMenuItem(value: 'BI', child: Text('BI')),
-                          DropdownMenuItem(value: 'BS', child: Text('BS')),
-                          DropdownMenuItem(value: 'CV', child: Text('CV')),
-                          DropdownMenuItem(value: 'EID', child: Text('EID')),
-                          DropdownMenuItem(value: 'PrEP', child: Text('PrEP')),
-                          DropdownMenuItem(value: 'IVSA', child: Text('IVSA')),
-                          DropdownMenuItem(value: 'TB', child: Text('TB')),
-                          DropdownMenuItem(value: 'HPV', child: Text('HPV')),
-                          DropdownMenuItem(
-                            value: 'Autre',
-                            child: Text('Autre'),
-                          ),
+                        items: [
+                          for (final t in _types)
+                            DropdownMenuItem(
+                              value: t.code,
+                              child: Text(t.display),
+                            ),
                         ],
                         decoration: const InputDecoration(
-                          labelText: 'Nature du bilan démandé',
+                          labelText: 'Nature du bilan demandé',
                           border: OutlineInputBorder(),
                         ),
                         onChanged: (v) => setState(() => _type = v),
@@ -444,31 +447,12 @@ class _SampleEditScreenState extends State<SampleEditScreen> {
                       DropdownButtonFormField<String>(
                         value: _nature,
                         isExpanded: true,
-                        items: const [
-                          DropdownMenuItem(value: 'DBS', child: Text('DBS')),
-                          DropdownMenuItem(
-                            value: 'SANG TOTAL',
-                            child: Text('SANG TOTAL'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'PLASMA',
-                            child: Text('PLASMA'),
-                          ),
-                          DropdownMenuItem(value: 'PSC', child: Text('PSC')),
-                          DropdownMenuItem(
-                            value: 'CRACHAT',
-                            child: Text('CRACHAT'),
-                          ),
-                          DropdownMenuItem(value: 'LCR', child: Text('LCR')),
-                          DropdownMenuItem(
-                            value: 'SELLES',
-                            child: Text('SELLES'),
-                          ),
-                          DropdownMenuItem(value: 'PV', child: Text('PV')),
-                          DropdownMenuItem(
-                            value: 'Autre',
-                            child: Text('Autre'),
-                          ),
+                        items: [
+                          for (final t in _natures)
+                            DropdownMenuItem(
+                              value: t.code,
+                              child: Text(t.display),
+                            ),
                         ],
                         decoration: const InputDecoration(
                           labelText: 'Nature du prélèvement',
