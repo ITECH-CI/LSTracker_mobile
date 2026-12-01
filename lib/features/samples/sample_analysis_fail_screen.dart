@@ -1,5 +1,7 @@
 // lib/features/samples/sample_analysis_fail_screen.dart
 import 'package:flutter/material.dart';
+import 'package:lstracker/utils/auth_utils.dart';
+import 'package:lstracker/widgets/reserved_action.dart';
 
 import '../../data/db/sample_dao.dart';
 
@@ -130,6 +132,12 @@ class _SampleAnalysisFailScreenState extends State<SampleAnalysisFailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!AuthUtils.canDoLabTasks(AuthUtils.roleOrNull() ?? 'ADMIN')) {
+      return const ReservedActionScreen(
+        title: 'Notifier analyse échouée',
+        message: ReservedActionScreen.labOnly,
+      );
+    }
     final n = _bootstrapped ? _ids.length : 0;
     return Scaffold(
       appBar: AppBar(title: const Text('Notifier analyse échouée')),

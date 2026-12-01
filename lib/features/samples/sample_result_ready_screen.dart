@@ -1,5 +1,6 @@
 // lib/features/samples/sample_result_ready_screen.dart
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/db/app_database.dart';
 import 'package:lstracker/data/db/sample_dao.dart';
 import 'package:lstracker/data/models/sample.dart';
@@ -432,6 +433,12 @@ class _SampleResultReadyScreenState extends State<SampleResultReadyScreen> {
   Widget build(BuildContext context) {
     // Rôle préchargé via AuthUtils.prime() au boot, lookup synchrone.
     final role = AuthUtils.roleOrNull() ?? 'ADMIN';
+    if (!AuthUtils.canDoLabTasks(role)) {
+      return const ReservedActionScreen(
+        title: 'Résultat prêt',
+        message: ReservedActionScreen.labOnly,
+      );
+    }
     final title = _isBatch
         ? 'Résultats prêts (${_samples.length})'
         : 'Résultat prêt \n ${_samples.isEmpty ? '' : _labelFor(_samples.first)}';

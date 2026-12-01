@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/features/samples/sample_list_actions.dart';
+import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/global_bottom_nav.dart';
@@ -219,6 +221,21 @@ class _SampleDepositEditScreenState extends State<SampleDepositEditScreen> {
   Widget build(BuildContext context) {
     // Rôle préchargé via AuthUtils.prime() au boot, lookup synchrone.
     final userRole = AuthUtils.roleOrNull() ?? 'ADMIN';
+    if (!AuthUtils.canDoConveyorTasks(userRole)) {
+      return const ReservedActionScreen(
+        title: 'Modifier le dépôt',
+        message: ReservedActionScreen.conveyorOnly,
+      );
+    }
+    if (!_loading &&
+        _sample != null &&
+        !isAwaitingLabReception(_sample!.sampleStatus)) {
+      return const ReservedActionScreen(
+        title: 'Modifier le dépôt',
+        message: 'Le laboratoire a déjà reçu cet échantillon : '
+            'le dépôt ne peut plus être modifié.',
+      );
+    }
     return Scaffold(
           appBar: AppBar(title: const Text('Modifier le dépôt')),
           bottomNavigationBar: GlobalBottomNav(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/form_section.dart';
@@ -180,6 +181,12 @@ class _SampleAcceptScreenState extends State<SampleAcceptScreen> {
   Widget build(BuildContext context) {
     // Rôle préchargé via AuthUtils.prime() au boot, lookup synchrone.
     final userRole = AuthUtils.roleOrNull() ?? 'ADMIN';
+    if (!AuthUtils.canDoLabTasks(userRole)) {
+      return const ReservedActionScreen(
+        title: 'Accepter l\'échantillon',
+        message: ReservedActionScreen.labOnly,
+      );
+    }
     return Scaffold(
           appBar: AppBar(title: const Text('Accepter l\'échantillon')),
           bottomNavigationBar: GlobalBottomNav(

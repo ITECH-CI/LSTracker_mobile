@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lstracker/widgets/reserved_action.dart';
 import 'package:lstracker/data/services/auto_sync_manager.dart';
 import 'package:lstracker/utils/auth_utils.dart';
 import 'package:lstracker/widgets/form_section.dart';
@@ -187,6 +188,12 @@ class _SampleRejectScreenState extends State<SampleRejectScreen> {
     final count = _ids.length;
     // Rôle préchargé via AuthUtils.prime() au boot, lookup synchrone.
     final userRole = AuthUtils.roleOrNull() ?? 'ADMIN';
+    if (!AuthUtils.canDoLabTasks(userRole)) {
+      return const ReservedActionScreen(
+        title: 'Rejeter',
+        message: ReservedActionScreen.labOnly,
+      );
+    }
     return Scaffold(
           appBar: AppBar(title: Text('Rejeter ($count sélection(s))')),
           bottomNavigationBar: GlobalBottomNav(
