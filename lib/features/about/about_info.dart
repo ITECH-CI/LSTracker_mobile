@@ -11,8 +11,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 /// Informations de l'écran « À propos », à transmettre au support.
 ///
-/// Aucune donnée sensible : ni jeton, ni mot de passe, ni donnée patient.
-/// Le jeton n'est lu que pour savoir si une session est ouverte.
+/// Aucune donnée sensible : ni jeton, ni mot de passe, ni donnée patient,
+/// ni identifiant interne du compte. Le jeton n'est lu que pour savoir si
+/// une session est ouverte.
 class AboutInfo {
   final String version;
   final String build;
@@ -20,7 +21,6 @@ class AboutInfo {
   final String server;
   final bool loggedIn;
   final String? username;
-  final int? userId;
   final String? role;
   final DateTime? lastSync;
   final int pending;
@@ -36,7 +36,6 @@ class AboutInfo {
     required this.server,
     required this.loggedIn,
     this.username,
-    this.userId,
     this.role,
     this.lastSync,
     required this.pending,
@@ -49,8 +48,7 @@ class AboutInfo {
   String get _user {
     if (!loggedIn) return 'Non connecté';
     final name = (username ?? '').trim();
-    final id = userId == null || userId == 0 ? '' : ' (n° $userId)';
-    return '${name.isEmpty ? 'Identifiant non mémorisé' : name}$id';
+    return name.isEmpty ? 'Identifiant non mémorisé' : name;
   }
 
   /// Lignes affichées, dans l'ordre : libellé et valeur.
@@ -97,7 +95,6 @@ class AboutInfo {
       server: AppConfig.apiBase,
       loggedIn: loggedIn,
       username: loggedIn ? await store.savedUsername : null,
-      userId: loggedIn ? await store.userId : null,
       role: loggedIn ? await store.role : null,
       lastSync: await SyncService(sampleDao: dao).getLastPull(),
       pending: await dao.countDirty(),

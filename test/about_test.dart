@@ -19,7 +19,6 @@ AboutInfo _info({bool loggedIn = true}) => AboutInfo(
   server: 'https://lstracker-demo.itech-civ.org',
   loggedIn: loggedIn,
   username: 'convoyeur1',
-  userId: 7,
   role: 'CONVOYEUR',
   lastSync: DateTime(2026, 12, 1, 9, 30),
   pending: 3,
@@ -39,7 +38,7 @@ LSTracker mobile
 Version : 2.2.4 (build 11)
 Environnement : demo
 Serveur : https://lstracker-demo.itech-civ.org
-Utilisateur : convoyeur1 (n° 7)
+Utilisateur : convoyeur1
 Rôle : CONVOYEUR
 Dernière synchronisation réussie : 01/12/2026 à 09:30
 Échantillons en attente d’envoi : 3
@@ -82,7 +81,7 @@ Téléphone : samsung SM-A155F''');
         'access_token': 'SECRET-ACCESS',
         'refresh_token': 'SECRET-REFRESH',
         'role': 'CONVOYEUR',
-        'user_id': '7',
+        'user_id': '98765',
       });
       SharedPreferences.setMockInitialValues({
         'saved_username': 'convoyeur1',
@@ -109,9 +108,15 @@ Téléphone : samsung SM-A155F''');
     test('ni jeton ni donnée patient dans le texte', () async {
       final text = (await AboutInfo.collect()).toText();
       expect(text, isNot(contains('SECRET')));
+      expect(
+        text,
+        isNot(contains('98765')),
+        reason: 'identifiant interne absent',
+      );
+      expect(text, isNot(contains('n°')));
       expect(text, contains('Version : 2.2.4 (build 11)'));
       expect(text, contains('Environnement : demo'));
-      expect(text, contains('Utilisateur : convoyeur1 (n° 7)'));
+      expect(text, contains('Utilisateur : convoyeur1'));
       expect(text, contains('Rôle : CONVOYEUR'));
       expect(text, contains('Échantillons en attente d’envoi : 1'));
       expect(text, contains('Échantillons refusés : 0'));
